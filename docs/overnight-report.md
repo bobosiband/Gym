@@ -1,5 +1,48 @@
 # Overnight report: 2026-12-27
 
+## Session summary (top-level)
+
+### What landed
+
+- **PR #34** (merged, main): arming gate + phone-motion guard stop false reps. New `PushupArmingGate` (5 s countdown, 1 s stillness hold, wrist-vs-hip and wrist-vs-shoulder position checks) and `PhoneMotionGuard` (coherent-translation detector) run ahead of the per-view rep strategies. Pose source and detector interfaces grew a `lostListener`/`onPoseLost` hook so MediaPipe dropouts advance arming and posture-hold timers without killing in-progress reps. Every live false-rep scenario the owner reproduced (sitting lean, hips-hidden arm bend, phone placement, mid-set phone shift, knee bend, standing up) now asserts `toBe(0)`.
+- **PR #35** (merged, main): AWS CDK budget stack under `infra/budget/`. One account-wide 5 USD monthly cost budget with four email notifications (50/80/100 actual, 100 forecast). `BudgetEmail.resolve` validates `BUDGET_ALERT_EMAIL` at synth time.
+- **PR #36** (merged, main): achievements event forwarder. `services/achievements-forwarder/` (Node.js 22 Lambda) + `infra/achievements-forwarder/` (CDK stack: Lambda + EventBridge rule on `gym-events` + least-privilege `ssm:GetParameter` IAM policy). Reads `INTERNAL_EVENTS_KEY` from SSM SecureString (cached), POSTs the envelope to the achievements Worker with the `X-Internal-Events-Key` header, retries on 5xx or network error, swallows 4xx.
+- **PR #37** (OPEN as DRAFT, side-view fix): new `SideShoulderElbowStrategy` (combines elbow angle and mid-shoulder y, 700 ms gap-as-bottom logic, time-based smoothing), tightens `PhoneMotionGuard` to a 3-frame streak, and asserts exact counts (`toBe(7)` front, `toBe(9)` side). Front assertion and three decimated-frame-rate assertions pass; side assertion currently fails at **6 of 9**. Three reps whose descent is entirely inside a MediaPipe pose gap are still missed (reps 5, 6 and 9 of the side clip). The PR body and the "PR2" section below enumerate the missed reps and the exact reason. Left open as a draft per the brief.
+
+### Deploys
+
+- **Budget stack**: deployed to `074412166662 / ap-southeast-2` as `GymBudgetStack`. Confirmed in AWS: budget `GymMonthlyAccountBudget` exists with all four notifications (ACTUAL@50, ACTUAL@80, ACTUAL@100, FORECASTED@100). Alert email was read from `git config user.email` because `BUDGET_ALERT_EMAIL` was not set; the owner's local git address was used (not printed here).
+- **Achievements forwarder**: deployed to `074412166662 / ap-southeast-2` as `GymAchievementsForwarderStack`. Confirmed in AWS: Lambda `GymAchievementsForwarderSt-ForwarderLambdaA5B1A1E7-zqQUnNKiTRBs` is created, EventBridge rule `gym-achievements-forwarder` on bus `gym-events` matches the two detail-types, log group `/aws/lambda/gym-achievements-forwarder` with 14 day retention is in place.
+- **apps/web (Vercel)**: deferred. `vercel whoami` returned `login_required`. GitHub pushes to `main` trigger Vercel's own Git integration (every PR above shows a `Vercel - gym` and `Vercel - web` preview build passing), so the owner's connected Vercel project may already be building `main`. If not, run `vercel login` locally and either re-trigger from the Vercel dashboard or run `vercel deploy --prod` from the repo root.
+
+### What the owner needs to do
+
+1. **Seed the achievements forwarder SSM parameter.** The forwarder Lambda is live but immediately returns `ParameterNotFound: /gym/achievements/internal-events-key` because the SSM parameter does not yet exist. Confirmed by the smoke test below (Lambda invoked, failed on SSM lookup with the parameter name the stack configured). Create the SecureString manually with the same value the Worker secret `INTERNAL_EVENTS_KEY` holds:
+
+   ```
+   aws ssm put-parameter \
+     --region ap-southeast-2 \
+     --name /gym/achievements/internal-events-key \
+     --value "<same secret you wrangler-put into gym-achievements>" \
+     --type SecureString
+   ```
+
+   I could not read or rotate the existing Worker secret (the brief forbids rotating or printing secrets), so this is the one step that has to be owner-side.
+
+2. **Re-send the forwarder smoke test** after the SSM parameter is in place. Replay the test event I sent at 2026-12-27 05:58 UTC, or re-fire a new one with a fresh `eventId`, and confirm the `first-workout` badge appears in the achievements D1 database for the test user `gym-forwarder-smoketest-user-1798351158` exactly once (re-send the same event a second time to confirm dedup). Afterwards delete that user's rows only.
+3. **Finish `apps/web` Vercel deploy** if the integrated Vercel project did not auto-deploy `main` after PR #34 merged. The push-up counter arming gate and skeleton-overlay hiding on pose loss need a production rollout to reach the owner's phone.
+4. **PR #37 (side-view fix) review.** It is intentionally left as a draft with the side-fixture test failing. The three missed reps (5, 6 and 9 of the side clip) are the ones whose descent happens entirely inside a MediaPipe pose gap, so there is no pre-gap "descending" evidence the strategy can latch onto. Any further gain probably requires either a lower-latency model (full or heavy) or a different source signal (optical flow through the gap). The brief listed those as Step 3 follow-ups; they are explicitly deferred.
+
+### Checks across the repo
+
+`pnpm lint`, `pnpm style:check`, `pnpm uml:check` all clean on `main`. `pnpm test` is green across every workspace except `@gym/exercise-pushup` on the `bongani/pushup-side-count` branch, where the one documented side-fixture test fails (116 of 117 pass).
+
+### Not done and why
+
+- **Step 3 (live-app parity)**: model comparison across `lite`/`full`/`heavy` MediaPipe models, the `?debug=1` session-recording UI, and the Chromium fake-camera end-to-end test are not in this session. The pose-loss signalling and overlay hiding part of Step 3 shipped in PR #34; the rest needs the owner's clips through the three models on real hardware, which is out of scope for CI-only work on this branch.
+
+---
+
 ## Login status
 
 - GitHub (`gh`): logged in as `bobosiband`.
