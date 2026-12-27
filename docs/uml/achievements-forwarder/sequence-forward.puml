@@ -1,0 +1,30 @@
+@startuml
+title Gym achievements-forwarder: event forward (EventBridge -> Lambda -> Worker)
+
+participant "services/logging\nor services/progress" as Src
+participant "EventBridge bus\ngym-events" as Bus
+participant "Rule\ngym-achievements-forwarder" as Rule
+participant "ForwarderLambda" as L
+participant "SsmInternalKeyReader" as SSM
+participant "achievements Worker\nPOST /events" as Worker
+
+Src -> Bus: PutEvents(detail-type workout.logged.v1)
+Bus -> Rule: matches detail-type filter
+Rule -> L: invoke
+alt cold start
+    L -> SSM: GetParameter(/gym/achievements/internal-events-key)
+    SSM --> L: INTERNAL_EVENTS_KEY
+end
+L -> Worker: POST /events\nX-Internal-Events-Key\n{detailType, detail}
+alt 2xx
+    Worker --> L: 204
+    L --> Rule: complete
+else 5xx or network error
+    Worker --> L: 500 / network error
+    L --> Rule: throw (retry)
+else 4xx
+    Worker --> L: 4xx
+    L --> Rule: NonRetryableWorkerError swallowed (no retry)
+end
+
+@enduml

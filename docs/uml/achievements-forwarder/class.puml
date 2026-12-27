@@ -1,0 +1,40 @@
+@startuml
+title Gym achievements-forwarder: Lambda + helpers
+
+skinparam shadowing false
+
+package "services/achievements-forwarder/src/forwarder" {
+  interface InternalKeyReader {
+    + read(): Promise<string>
+  }
+  class SsmInternalKeyReader {
+    + read(): Promise<string>
+    - fetch(): Promise<string>
+  }
+  class EventForwarder {
+    + forward(event): Promise<void>
+    + {static} accepts(detailType): boolean
+  }
+  class NonRetryableWorkerError <<error>>
+  class ForwardableEvent <<interface>> {
+    + detailType: string
+    + detail: unknown
+  }
+}
+
+package "services/achievements-forwarder/src/lambdas" {
+  class forwarderLambda <<handler>> {
+    + handler(event: EventBridgeEvent): Promise<void>
+    - getForwarder(): EventForwarder
+  }
+}
+
+SsmInternalKeyReader ..|> InternalKeyReader
+EventForwarder --> InternalKeyReader
+EventForwarder ..> ForwardableEvent
+EventForwarder ..> NonRetryableWorkerError
+forwarderLambda --> EventForwarder
+forwarderLambda --> SsmInternalKeyReader
+forwarderLambda ..> NonRetryableWorkerError
+
+@enduml
