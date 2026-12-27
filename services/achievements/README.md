@@ -3,7 +3,7 @@
 Stage 3 achievements service.
 
 - Platform: Cloudflare Worker + D1.
-- Consumes `workout.logged.v1` and `progress.level_up.v1` via an authenticated internal webhook.
+- Consumes `workout.logged.v1` and `progress.level_up.v1` via an authenticated internal webhook. In production, `services/achievements-forwarder` (an AWS Lambda triggered by an EventBridge rule on the shared `gym-events` bus) is what calls the webhook.
 - Emits `achievement.unlocked.v1` the first time a user satisfies a badge rule (idempotent on the natural key `(userId, badgeId)`).
 - JWT-authenticated `GET /achievements` returns the caller's badges newest-first.
 

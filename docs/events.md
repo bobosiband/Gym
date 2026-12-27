@@ -20,7 +20,7 @@ Any change to an event schema is a **breaking change** and needs explicit owner 
 
 - **Emitted by.** `services/logging`
 - **Emitted when.** A set, rep count, or push-up count is successfully persisted to the workouts table, after the row commit and before the HTTP response is returned. On a retry of a request with the same `Idempotency-Key`, the service re-publishes with the same `eventId` so consumers dedupe cleanly on the bus.
-- **Consumed by.** None in Stage 2. Reserved for `services/stats`, `services/progress`, `services/achievements`, `services/planner`, and `services/reminders` from Stage 3 onwards.
+- **Consumed by.** `services/progress` (AWS Lambda, EventBridge rule in `infra/progress`) and `services/achievements` (via the `services/achievements-forwarder` Lambda in `infra/achievements-forwarder`: EventBridge rule forwards the event to the achievements Cloudflare Worker's `POST /events`). Reserved for `services/stats`, `services/planner`, and `services/reminders` from later stages.
 - **Schema.** `packages/contracts/src/events/workoutLogged.v1.ts`.
 - **Payload.**
   - `eventId` (UUID, idempotency key).
@@ -37,7 +37,7 @@ Any change to an event schema is a **breaking change** and needs explicit owner 
 
 - **Emitted by.** `services/progress`
 - **Emitted when.** A user's cumulative XP crosses one or more level thresholds inside a single `workout.logged.v1` consumption. `previousLevel` records the level immediately before the crossing so a consumer can compute how many levels were crossed in a batch.
-- **Consumed by.** None in Stage 3. Reserved for `services/achievements` (badges keyed off level thresholds).
+- **Consumed by.** `services/achievements` via `services/achievements-forwarder` (same EventBridge rule as `workout.logged.v1`).
 - **Schema.** `packages/contracts/src/events/progressLevelUp.v1.ts`.
 - **Payload.** `eventId` (UUID), `userId`, `previousLevel`, `newLevel`, `xpTotal`, `occurredAt` (ISO 8601 UTC).
 
@@ -72,6 +72,32 @@ Each will be added here with a full definition when its emitting service is buil
 Not every service is an event producer or consumer. Listed for completeness so later contributors do not add rows above for them by mistake:
 
 - `services/catalogue` (built in Stage 2). Read-only HTTP service over Cloudflare D1. Does not publish or consume events.
+
+## Delivery to Cloudflare Workers
+
+Two of our services (`achievements`, `catalogue`, `media`, `progress`
+stage 3 mirror) run on Cloudflare Workers, not AWS Lambda, so they
+cannot subscribe directly to an EventBridge rule. The project uses a
+dedicated AWS Lambda forwarder per worker (currently just
+`services/achievements-forwarder`) that:
+
+1. Receives the EventBridge event.
+2. Reads the shared secret `INTERNAL_EVENTS_KEY` from SSM (cached per
+   warm container).
+3. POSTs `{detailType, detail}` to the worker's `/events` endpoint
+   with the `X-Internal-Events-Key` header.
+4. Retries on 5xx or network error (EventBridge rule target retries)
+   and skips retry on 4xx (the forwarder catches and swallows so the
+   rule does not re-send).
+
+An earlier plan called for an EventBridge API Destination to POST
+directly without a Lambda. AWS pricing lists API Destinations at
+**0.20 USD per million invocations** (see
+<https://aws.amazon.com/eventbridge/pricing/>), so a Lambda +
+EventBridge rule is strictly cheaper at our scale and stays inside
+the free tier. The forwarder pattern is also easier to observe
+(CloudWatch logs per event) and easier to extend (one place to
+toggle a worker off).
 
 ## Rules for emitting services
 

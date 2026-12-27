@@ -1,0 +1,21 @@
+{
+  "name": "@gym/achievements-forwarder",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AWS Lambda that forwards workout.logged.v1 and progress.level_up.v1 EventBridge events to the achievements Cloudflare Worker at POST /events.",
+  "scripts": {
+    "lint": "eslint src --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-ssm": "^3.651.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^20.19.0",
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.9"
+  }
+}
