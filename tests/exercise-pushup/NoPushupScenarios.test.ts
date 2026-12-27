@@ -172,6 +172,65 @@ describe('no push-ups: the counter must never count false reps', () => {
     expect(counter.getCount()).toBe(baseline);
   });
 
+  it('pose loss while the user is still at the top: 0 reps', () => {
+    const clock = fakeClock();
+    const counter = newDetector(clock);
+    // Burn the countdown.
+    for (let i = 0; i < 180; i += 1) {
+      counter.processFrame(
+        pushupFrame({ leftElbowDeg: 170, rightElbowDeg: 170, shoulderY: 0.4, hipY: 0.5 })
+      );
+      clock.advance(30);
+    }
+    // Hold plank steady, sprinkle in pose-loss bursts.
+    for (let i = 0; i < 60; i += 1) {
+      if (i % 5 === 0) {
+        counter.processPoseLost(clock.now());
+      } else {
+        counter.processFrame(
+          pushupFrame({ leftElbowDeg: 170, rightElbowDeg: 170, shoulderY: 0.4, hipY: 0.5 })
+        );
+      }
+      clock.advance(50);
+    }
+    expect(counter.getCount()).toBe(0);
+  });
+
+  it('leaving the frame mid-set: no extra reps count after the user disappears', () => {
+    const clock = fakeClock();
+    const counter = newDetector(clock);
+    for (let i = 0; i < 180; i += 1) {
+      counter.processFrame(
+        pushupFrame({ leftElbowDeg: 170, rightElbowDeg: 170, shoulderY: 0.4, hipY: 0.5 })
+      );
+      clock.advance(30);
+    }
+    // Do one clean rep.
+    for (const f of [
+      { a: 170, y: 0.4 },
+      { a: 170, y: 0.4 },
+      { a: 140, y: 0.44 },
+      { a: 110, y: 0.48 },
+      { a: 85, y: 0.52 },
+      { a: 85, y: 0.52 },
+      { a: 110, y: 0.48 },
+      { a: 140, y: 0.44 },
+      { a: 170, y: 0.4 },
+    ]) {
+      counter.processFrame(
+        pushupFrame({ leftElbowDeg: f.a, rightElbowDeg: f.a, shoulderY: f.y, hipY: 0.5 })
+      );
+      clock.advance(80);
+    }
+    const baseline = counter.getCount();
+    // Sustained pose loss simulating the user walking away from the camera.
+    for (let i = 0; i < 100; i += 1) {
+      counter.processPoseLost(clock.now());
+      clock.advance(50);
+    }
+    expect(counter.getCount()).toBe(baseline);
+  });
+
   it('front view: bending the knees without doing a push-up adds 0 reps', () => {
     const clock = fakeClock();
     const counter = newDetector(clock);

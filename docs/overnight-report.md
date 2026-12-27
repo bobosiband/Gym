@@ -6,6 +6,92 @@
 - AWS (`aws sts get-caller-identity`): logged in as `arn:aws:iam::074412166662:user/kinEvents`.
 - Vercel (`vercel whoami`): NOT logged in. The push-up counter PRs will merge after CI passes but the Vercel production deploy for `apps/web` is deferred until the owner runs `vercel login` and either re-triggers Vercel from this branch or runs `vercel deploy --prod` from the repo root. GitHub Pushes will still trigger Vercel's own Git integration if it is enabled on the repo.
 
+## Part 1 PR2: side-view fix and exact counts (branch bongani/pushup-side-count, 2026-12-27)
+
+New `SideShoulderElbowStrategy` under `packages/exercise-pushup/src/strategies/`
+replaces the existing `SideArmElbowStrategy` as the default side-view
+rep strategy (opt back to the old one with
+`sideStrategyKind: 'elbow-only'`). The new strategy:
+
+- Combines elbow angle and mid-shoulder y: a rep requires both the
+  arm to bend past `downAngleDegrees` and the shoulders to drop
+  through `shoulderDropRatio` of the learned range.
+- Self-calibrates the top anchor (minimum shoulder y, maximum elbow
+  angle) over a rolling 3 s window so a different camera height or
+  framing works without tuning.
+- Treats a short pose gap as a possible bottom when the user was
+  clearly descending just before the gap and the frame that recovers
+  the pose shows the shoulders at or near the top. The gap window is
+  700 ms (matches the maximum MediaPipe pose-loss burst in the owner's
+  side clip).
+- Uses time-based smoothing (70 ms window, so about two samples at
+  30 fps and one at 15 fps). This is the fix for the owner's finding
+  that lower frame rates were losing reps.
+
+`PhoneMotionGuard` now requires three consecutive motion-detected
+frames before reporting (`consecutiveFramesRequired: 3`) so a single
+MediaPipe re-detect after a pose gap cannot false-disarm the user
+mid-rep. The guard also exposes `reset()`, which the detector calls
+from `reset()`.
+
+`VideoFixture.test.ts` now asserts exact counts and per-rep times:
+
+- `front-10.json`: `toBe(7)` plus 7 rep-times matching the verified
+  bottoms within a 2 s window (counts fire at the top of the rep,
+  typically 0.5 to 1.5 s after the bottom).
+- `front-10.json` replayed at 15, 10 and 7.5 fps: still `toBe(7)`.
+- `side-10.json`: `toBe(9)`. **This assertion currently FAILS at 6**.
+
+### Side-view count: what the strategy still misses and why
+
+With the new strategy and the current fixture, the side clip counts 6
+of the 9 verified reps:
+
+- **Counted**: rep 1 (bottom ~2.3 s), rep 2 (bottom at ~3.4 s, inside
+  pose gap 3.17-3.57, recovered by the new gap-as-bottom logic), rep 3
+  (~4.6 s), rep 4 (~5.8 s), rep 7 (~9.5 s), rep 8 (~10.7 s).
+- **Missed**:
+  - Rep 5 (bottom ~7.0 s). MediaPipe pose gap 6.80-7.10 s. Before the
+    gap the shoulder had only just started descending (frame at 6.70 s
+    is the first with y rising from 0.339 to 0.438). The gap-as-bottom
+    logic sees a descent signal but the frame that recovers the pose
+    (7.20 s, y=0.593) is still well below the top band, so the
+    recovery-ratio check fails. The next frames keep going down
+    (user is mid-descent on rep 6) before returning to the top at
+    around 7.47 s. By then the gap is no longer contiguous with the
+    pre-descent state.
+  - Rep 6 (bottom ~8.3 s). Multiple fragmented dropouts between 8.0 and
+    8.7 s; none of the "post-gap" frames land at the top.
+  - Rep 9 (bottom ~12.0 s). Pose gap 11.77-12.33 s (560 ms). Before the
+    gap the strategy was at the top of rep 8 (phase was `up`, not
+    `down`); it never observed any pre-gap descent, so the gap cannot
+    be promoted.
+
+The underlying pattern is the same in all three cases: the rep's
+descent happens almost entirely inside the gap, so there is no pre-gap
+"descending" evidence and no post-gap "returned to top" evidence
+either. The detector can only infer a bottom from gap boundaries, not
+from the absence of information in the middle.
+
+Per the owner brief ("If an exact side count is not reachable, leave
+that second PR open with the failing test in place, and explain
+exactly which rep fails and why"), the PR opens with the failing
+assertion in place and this note documents the three reps and the
+reason.
+
+### Deferred
+
+Step 3 (live-app parity: pose source no-pose signalling is in PR1;
+model comparison, `?debug=1` session recording, Chromium end-to-end
+fake-camera test still to do) is not in this PR. The current side
+strategy's smoothing is already time-based, satisfying the
+frame-rate-independence requirement, and that is covered by the three
+decimated front-fixture tests. Step 3 model comparison will need the
+owner's clips through all three MediaPipe models on real hardware,
+which is out of scope for the CI-only work on this branch.
+
+---
+
 ## Part 1 PR1: false-rep fix (branch bongani/pushup-exact-count, 2026-12-27)
 
 New classes under `packages/exercise-pushup/src/strategies/`:

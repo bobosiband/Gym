@@ -59,16 +59,35 @@ describe('PhoneMotionGuard', () => {
     expect(result.motionDetected).toBe(false);
   });
 
-  it('flags coherent translation: shoulders and wrists both shifted by the same vector', () => {
+  it('flags coherent translation after the consecutive-frame streak elapses', () => {
     const guard = new PhoneMotionGuard();
     const anchor = anchorFrom(0.4);
-    // Build a frame then shift every landmark by (+0.15, +0.05) to
-    // simulate the camera panning.
     const frame = pushupFrame({ leftElbowDeg: 170, rightElbowDeg: 170, shoulderY: 0.4, hipY: 0.5 });
     const shifted = frame.map((lm) => ({ ...lm, x: lm.x + 0.15, y: lm.y + 0.05 }));
-    const result = guard.observe(shifted, anchor);
-    expect(result.motionDetected).toBe(true);
-    expect(result.reason).toBe('keep the phone still');
+    // Default consecutiveFramesRequired is 3. The first two frames
+    // build up the streak without reporting motion so a one-frame
+    // MediaPipe landmark snap cannot false-fire.
+    expect(guard.observe(shifted, anchor).motionDetected).toBe(false);
+    expect(guard.observe(shifted, anchor).motionDetected).toBe(false);
+    const third = guard.observe(shifted, anchor);
+    expect(third.motionDetected).toBe(true);
+    expect(third.reason).toBe('keep the phone still');
+  });
+
+  it('does not flag an isolated one-frame landmark snap', () => {
+    const guard = new PhoneMotionGuard();
+    const anchor = anchorFrom(0.4);
+    const steady = pushupFrame({
+      leftElbowDeg: 170,
+      rightElbowDeg: 170,
+      shoulderY: 0.4,
+      hipY: 0.5,
+    });
+    const snapped = steady.map((lm) => ({ ...lm, x: lm.x + 0.15, y: lm.y + 0.05 }));
+    expect(guard.observe(snapped, anchor).motionDetected).toBe(false);
+    expect(guard.observe(steady, anchor).motionDetected).toBe(false);
+    expect(guard.observe(steady, anchor).motionDetected).toBe(false);
+    expect(guard.observe(steady, anchor).motionDetected).toBe(false);
   });
 
   it('returns no motion when wrists are not visible (missing signal is not motion)', () => {

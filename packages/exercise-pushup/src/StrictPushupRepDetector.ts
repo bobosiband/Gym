@@ -12,6 +12,8 @@ import type { PushupRepStrategy, PushupRepStrategyResult } from './strategies/Pu
 import type { PushupViewKind } from './strategies/PushupViewKind.js';
 import { SideArmElbowStrategy } from './strategies/SideArmElbowStrategy.js';
 import type { SideArmElbowStrategyOptions } from './strategies/SideArmElbowStrategy.js';
+import { SideShoulderElbowStrategy } from './strategies/SideShoulderElbowStrategy.js';
+import type { SideShoulderElbowStrategyOptions } from './strategies/SideShoulderElbowStrategy.js';
 import { ViewDetector } from './strategies/ViewDetector.js';
 import type { ViewDetectorOptions } from './strategies/ViewDetector.js';
 
@@ -36,8 +38,19 @@ export type StrictPushupPhase = 'unknown' | 'up' | 'down' | 'pause' | 'dropout';
  * level.
  */
 export interface StrictPushupRepDetectorOptions {
-  /** Overrides passed through to the side-view rep strategy. */
+  /** Overrides passed through to the legacy elbow-only side strategy. */
   readonly side: Partial<SideArmElbowStrategyOptions>;
+  /** Overrides passed through to the combined-signal side strategy (default). */
+  readonly sideCombined: Partial<SideShoulderElbowStrategyOptions>;
+  /**
+   * Which side-view strategy to use. Defaults to the
+   * `shoulder-elbow-combined` strategy from
+   * {@link SideShoulderElbowStrategy}, which treats a short pose gap
+   * after a descent as a possible bottom and recovers reps the old
+   * elbow-only strategy lost. Switch back to `elbow-only` for
+   * contexts where the old strategy's behaviour is needed.
+   */
+  readonly sideStrategyKind: 'elbow-only' | 'shoulder-elbow-combined';
   /** Overrides passed through to the front-view rep strategy. */
   readonly front: Partial<FrontShoulderSignalStrategyOptions>;
   /** Overrides passed through to {@link ViewDetector}. */
@@ -54,6 +67,8 @@ export interface StrictPushupRepDetectorOptions {
 
 const DEFAULTS: StrictPushupRepDetectorOptions = {
   side: {},
+  sideCombined: {},
+  sideStrategyKind: 'shoulder-elbow-combined',
   front: {},
   view: {},
   postureHold: {},
@@ -97,7 +112,10 @@ export class StrictPushupRepDetector implements RepDetector {
     this.options = { ...DEFAULTS, ...options };
     this.viewDetector = new ViewDetector(this.options.view);
     this.frontStrategy = new FrontShoulderSignalStrategy(this.options.front);
-    this.sideStrategy = new SideArmElbowStrategy(this.options.side);
+    this.sideStrategy =
+      this.options.sideStrategyKind === 'elbow-only'
+        ? new SideArmElbowStrategy(this.options.side)
+        : new SideShoulderElbowStrategy(this.options.sideCombined);
     this.postureHold = new PostureHoldTolerance(this.options.postureHold);
     this.armingGate = new PushupArmingGate(this.options.arming);
     this.phoneMotionGuard = new PhoneMotionGuard(this.options.phoneMotion);
@@ -110,6 +128,7 @@ export class StrictPushupRepDetector implements RepDetector {
     this.sideStrategy.reset();
     this.postureHold.reset();
     this.armingGate.reset();
+    this.phoneMotionGuard.reset();
   }
 
   public processFrame(landmarks: PoseLandmarks): RepObservation {

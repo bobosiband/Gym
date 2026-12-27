@@ -90,6 +90,10 @@ package "@gym/exercise-pushup" {
     + processFrame(landmarks, nowMs): PushupRepStrategyResult
     + reset(): void
   }
+  class SideShoulderElbowStrategy {
+    + processFrame(landmarks, nowMs): PushupRepStrategyResult
+    + reset(): void
+  }
   class PostureHoldTolerance {
     + observeOk(): void
     + observeMiss(nowMs): boolean
@@ -196,11 +200,15 @@ PushupArmingGate ..> PoseLandmarkIndex
 PhoneMotionGuard ..> PoseLandmarkIndex
 FrontShoulderSignalStrategy ..|> PushupRepStrategy
 SideArmElbowStrategy ..|> PushupRepStrategy
+SideShoulderElbowStrategy ..|> PushupRepStrategy
 FrontShoulderSignalStrategy --> AngleSmoother
 FrontShoulderSignalStrategy --> RepTimingGate
 SideArmElbowStrategy --> AngleSmoother
 SideArmElbowStrategy --> RepTimingGate
 SideArmElbowStrategy ..> PoseGeometry
+SideShoulderElbowStrategy --> RepTimingGate
+SideShoulderElbowStrategy ..> PoseGeometry
+StrictPushupRepDetector --> SideShoulderElbowStrategy
 PostureGate ..|> PushupPositionGate
 FrontPostureGate ..|> PushupPositionGate
 ShoulderDropStrategy ..|> DescentStrategy
