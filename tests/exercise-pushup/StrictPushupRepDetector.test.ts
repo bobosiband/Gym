@@ -150,14 +150,26 @@ function cleanFrontRepFrames(): ReadonlyArray<{
 describe('StrictPushupRepDetector', () => {
   it('counts one rep for a clean down-then-up cycle in push-up posture', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     feedSequence(counter, clock, cleanRepFrames(), 100);
     expect(counter.getCount()).toBe(1);
   });
 
   it('counts five reps for five full cycles', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 5; i += 1) {
       feedSequence(counter, clock, cleanRepFrames(), 100);
     }
@@ -166,7 +178,13 @@ describe('StrictPushupRepDetector', () => {
 
   it('rejects a seated arm bend (torso upright, no shoulder drop)', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 20; i += 1) {
       const angle = i < 10 ? 170 - i * 10 : 80 + (i - 10) * 10;
       counter.processFrame(seatedFrame(angle));
@@ -177,7 +195,13 @@ describe('StrictPushupRepDetector', () => {
 
   it('rejects a hand wave (no posture even though elbow angle swings)', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 30; i += 1) {
       const angle = i % 2 === 0 ? 80 : 170;
       counter.processFrame(seatedFrame(angle));
@@ -188,7 +212,13 @@ describe('StrictPushupRepDetector', () => {
 
   it('rejects threshold jitter without a real rep', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 30; i += 1) {
       const angle = 155 + ((i % 2) - 0) * 10;
       feedSequence(counter, clock, [{ angle, shoulderY: 0.4 }], 60);
@@ -198,7 +228,13 @@ describe('StrictPushupRepDetector', () => {
 
   it('rejects a partial rep that never reaches the down threshold', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     const frames = [
       { angle: 170, shoulderY: 0.4 },
       { angle: 170, shoulderY: 0.4 },
@@ -221,6 +257,8 @@ describe('StrictPushupRepDetector', () => {
     const counter = new RepCounter(
       new StrictPushupRepDetector({
         now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
         side: { timing: { minRepSeconds: 0.5, maxRepSeconds: 10 } },
       })
     );
@@ -233,6 +271,8 @@ describe('StrictPushupRepDetector', () => {
     const counter = new RepCounter(
       new StrictPushupRepDetector({
         now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
         side: { timing: { minRepSeconds: 0.5, maxRepSeconds: 3 } },
       })
     );
@@ -242,7 +282,13 @@ describe('StrictPushupRepDetector', () => {
 
   it('still counts when one arm is occluded as long as posture and shoulder drop hold', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     const framesWithLeftOccluded = cleanRepFrames().map((f) =>
       pushupFrame({
         leftElbowDeg: f.angle,
@@ -260,22 +306,39 @@ describe('StrictPushupRepDetector', () => {
     expect(counter.getCount()).toBe(1);
   });
 
-  it('pauses when the landmarks drop out for longer than the tolerance window', () => {
+  it('disarms when the landmarks drop out for longer than the tolerance window', () => {
     const clock = fakeClock();
-    const detector = new StrictPushupRepDetector({ now: clock.now });
+    const detector = new StrictPushupRepDetector({
+      now: clock.now,
+      arming: { countdownSeconds: 0, armHoldMs: 0 },
+      phoneMotion: { coherentShiftThreshold: 1 },
+      phoneMotion: { maxWristDrift: 1 },
+    });
     const counter = new RepCounter(detector);
+    // Prime the gate so it reaches `armed` before the dropouts start.
     counter.processFrame(rep(170));
     clock.advance(60);
+    counter.processFrame(rep(170));
+    clock.advance(60);
+    expect(counter.getLastObservation()?.armingState).toBe('armed');
     for (let i = 0; i < 25; i += 1) {
       counter.processFrame(dropoutFrame());
       clock.advance(60);
     }
-    expect(counter.getLastObservation()?.phaseLabel).toBe('pause');
+    const last = counter.getLastObservation();
+    expect(last?.phaseLabel).toBe('pause');
+    expect(last?.armingState).toBe('disarmed');
   });
 
   it('reset clears the state machine', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     feedSequence(counter, clock, cleanRepFrames(), 100);
     expect(counter.getCount()).toBe(1);
     counter.reset();
@@ -285,14 +348,26 @@ describe('StrictPushupRepDetector', () => {
 
   it('counts one rep in the front view with no hips or ankles visible', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     feedFrontSequence(counter, clock, cleanFrontRepFrames(), 100);
     expect(counter.getCount()).toBe(1);
   });
 
   it('counts one rep when a short landmark dropout happens mid-rep', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     const frames = cleanRepFrames();
     for (let i = 0; i < frames.length; i += 1) {
       if (i === 9) {
@@ -308,7 +383,13 @@ describe('StrictPushupRepDetector', () => {
 
   it('rejects a front-view wave where the shoulders never descend', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 30; i += 1) {
       const angle = i % 2 === 0 ? 170 : 110;
       counter.processFrame(
@@ -327,7 +408,13 @@ describe('StrictPushupRepDetector', () => {
 
   it('rejects a front-view arm bend where the shoulders never descend', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     const frames = cleanFrontRepFrames().map((f) => ({
       angle: f.angle,
       shoulderY: 0.2,
@@ -339,7 +426,11 @@ describe('StrictPushupRepDetector', () => {
 
   it('exposes the detected view on the observation', () => {
     const clock = fakeClock();
-    const detector = new StrictPushupRepDetector({ now: clock.now });
+    const detector = new StrictPushupRepDetector({
+      now: clock.now,
+      arming: { countdownSeconds: 0, armHoldMs: 0 },
+      phoneMotion: { coherentShiftThreshold: 1 },
+    });
     const counter = new RepCounter(detector);
     for (let i = 0; i < 5; i += 1) {
       counter.processFrame(rep(170));
@@ -356,7 +447,11 @@ describe('StrictPushupRepDetector', () => {
 
   it('surfaces a feedback hint when a rep is rejected for being too shallow', () => {
     const clock = fakeClock();
-    const detector = new StrictPushupRepDetector({ now: clock.now });
+    const detector = new StrictPushupRepDetector({
+      now: clock.now,
+      arming: { countdownSeconds: 0, armHoldMs: 0 },
+      phoneMotion: { coherentShiftThreshold: 1 },
+    });
     const counter = new RepCounter(detector);
     const shallow = [
       { angle: 170, shoulderY: 0.4 },

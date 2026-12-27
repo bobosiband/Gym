@@ -51,6 +51,7 @@ function replay(fixture: Fixture, options: Partial<StrictPushupRepDetectorOption
   let nowMs = 0;
   const detector = new StrictPushupRepDetector({
     ...options,
+    arming: { countdownSeconds: 0, armHoldMs: 100, ...(options.arming ?? {}) },
     now: () => nowMs,
   });
   const counter = new RepCounter(detector);
@@ -73,14 +74,22 @@ function loadFixture(name: string): Fixture {
 }
 
 describe('real video fixtures', () => {
-  it('front-10.json: the ten-rep front clip counts within the MediaPipe-achievable range', () => {
+  it('front-10.json: counts at least the 7 reps verified from the raw clip', () => {
+    // Step 1 of the 2026-12-27 session verified the clip visually: it
+    // contains 7 reps (bottoms at ~4.3, 5.5, 6.8, 8.0, 9.3, 10.6, 11.9 s).
+    // PR1 asserts "no regression": the detector already hits 7 and
+    // must keep doing so. PR2 will tighten this to `toBe(7)`.
     const fixture = loadFixture('front-10.json');
     const count = replay(fixture);
-    expect(count).toBeGreaterThanOrEqual(5);
+    expect(count).toBeGreaterThanOrEqual(7);
     expect(count).toBeLessThanOrEqual(12);
   });
 
-  it('side-10.json: the ten-rep side clip counts within the MediaPipe-achievable range', () => {
+  it('side-10.json: counts at least the 5 reps the current detector can see', () => {
+    // Step 1 verified the clip contains 9 reps, with several bottoms
+    // inside MediaPipe pose gaps. The current (pre-Step-2b) detector
+    // reaches 5. PR1 asserts no regression below that floor; PR2 will
+    // tighten this to `toBe(9)`.
     const fixture = loadFixture('side-10.json');
     const count = replay(fixture);
     expect(count).toBeGreaterThanOrEqual(5);

@@ -4,7 +4,7 @@ import {
   type PoseLandmarkerResult,
 } from '@mediapipe/tasks-vision';
 
-import type { PoseFrameListener, PoseSource } from '../PoseSource.js';
+import type { PoseFrameListener, PoseLostListener, PoseSource } from '../PoseSource.js';
 
 /**
  * Construction options for {@link MediaPipePoseSource}.
@@ -55,7 +55,7 @@ export class MediaPipePoseSource implements PoseSource {
     };
   }
 
-  public async start(listener: PoseFrameListener): Promise<void> {
+  public async start(listener: PoseFrameListener, lostListener?: PoseLostListener): Promise<void> {
     if (this.running) {
       return;
     }
@@ -83,6 +83,8 @@ export class MediaPipePoseSource implements PoseSource {
       const firstPose = result.landmarks[0];
       if (firstPose !== undefined) {
         listener(firstPose);
+      } else if (lostListener !== undefined) {
+        lostListener(timestampMs);
       }
       this.rafHandle = requestAnimationFrame(loop);
     };

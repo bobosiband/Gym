@@ -25,18 +25,20 @@ package "@gym/pose" {
   }
 
   interface PoseSource {
-    + start(listener): Promise<void>
+    + start(listener, lostListener?): Promise<void>
     + stop(): Promise<void>
   }
 
   interface RepDetector {
     + processFrame(landmarks): RepObservation
     + reset(): void
+    + onPoseLost?(nowMs): RepObservation
   }
 
   class RepCounter {
     - count: number
     + processFrame(landmarks): boolean
+    + processPoseLost(nowMs): boolean
     + getCount(): number
     + getLastObservation(): RepObservation | null
     + reset(): void
@@ -57,8 +59,24 @@ package "@gym/exercise-pushup" {
     - frontStrategy: PushupRepStrategy
     - sideStrategy: PushupRepStrategy
     - postureHold: PostureHoldTolerance
+    - armingGate: PushupArmingGate
+    - phoneMotionGuard: PhoneMotionGuard
     + processFrame(landmarks): RepObservation
+    + onPoseLost(nowMs): RepObservation
+    + getArmingState(): PushupArmingState
     + reset(): void
+  }
+  class PushupArmingGate {
+    + observe(landmarks, nowMs): PushupArmingGateResult
+    + observeLost(nowMs): PushupArmingGateResult
+    + forceDisarm(reason): void
+    + getState(): PushupArmingState
+    + getAnchor(): ArmingAnchor | null
+    + isArmed(): boolean
+    + reset(): void
+  }
+  class PhoneMotionGuard {
+    + observe(landmarks, anchor): PhoneMotionGuardResult
   }
   interface PushupRepStrategy {
     + processFrame(landmarks, nowMs): PushupRepStrategyResult
@@ -171,6 +189,11 @@ StrictPushupRepDetector ..|> RepDetector
 StrictPushupRepDetector --> ViewDetector
 StrictPushupRepDetector --> PushupRepStrategy
 StrictPushupRepDetector --> PostureHoldTolerance
+StrictPushupRepDetector --> PushupArmingGate
+StrictPushupRepDetector --> PhoneMotionGuard
+PushupArmingGate ..> PoseGeometry
+PushupArmingGate ..> PoseLandmarkIndex
+PhoneMotionGuard ..> PoseLandmarkIndex
 FrontShoulderSignalStrategy ..|> PushupRepStrategy
 SideArmElbowStrategy ..|> PushupRepStrategy
 FrontShoulderSignalStrategy --> AngleSmoother

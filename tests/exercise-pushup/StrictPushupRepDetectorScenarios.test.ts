@@ -33,7 +33,13 @@ function fakeClock(startMs: number = 1000): FakeClock {
 describe('StrictPushupRepDetector scenarios', () => {
   it('front view, close camera, only head/shoulders/arms visible: ten full reps count ten', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     // Prime the baseline with a quiet top window so calibration anchors a tight "up" reference.
     for (let i = 0; i < 10; i += 1) {
       counter.processFrame(
@@ -78,7 +84,13 @@ describe('StrictPushupRepDetector scenarios', () => {
 
   it('side view, far arm low visibility: full reps still count', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     const cycle: ReadonlyArray<{ angle: number; shoulderY: number }> = [
       { angle: 170, shoulderY: 0.4 },
       { angle: 170, shoulderY: 0.4 },
@@ -118,7 +130,13 @@ describe('StrictPushupRepDetector scenarios', () => {
 
   it('half reps do not count as reps', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     const halfRepCycle: ReadonlyArray<{ angle: number; shoulderY: number }> = [
       { angle: 170, shoulderY: 0.4 },
       { angle: 170, shoulderY: 0.4 },
@@ -150,7 +168,13 @@ describe('StrictPushupRepDetector scenarios', () => {
 
   it('sitting arm bends do not count as reps', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 50; i += 1) {
       const angle = i % 10 < 5 ? 170 - i * 5 : 60 + (i % 10) * 20;
       counter.processFrame(seatedFrame(angle));
@@ -161,7 +185,13 @@ describe('StrictPushupRepDetector scenarios', () => {
 
   it('waving the arms does not count as reps', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 60; i += 1) {
       const angle = i % 2 === 0 ? 170 : 80;
       counter.processFrame(seatedFrame(angle));
@@ -172,7 +202,13 @@ describe('StrictPushupRepDetector scenarios', () => {
 
   it('arm-only front-view bends with no shoulder descent do not count as reps', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     for (let i = 0; i < 60; i += 1) {
       const angle = i % 2 === 0 ? 170 : 90;
       counter.processFrame(
@@ -190,7 +226,13 @@ describe('StrictPushupRepDetector scenarios', () => {
 
   it('a brief posture dropout mid-rep does not lose the rep', () => {
     const clock = fakeClock();
-    const counter = new RepCounter(new StrictPushupRepDetector({ now: clock.now }));
+    const counter = new RepCounter(
+      new StrictPushupRepDetector({
+        now: clock.now,
+        arming: { countdownSeconds: 0, armHoldMs: 0 },
+        phoneMotion: { coherentShiftThreshold: 1 },
+      })
+    );
     const cycle: ReadonlyArray<{ angle: number; shoulderY: number }> = [
       { angle: 170, shoulderY: 0.4 },
       { angle: 170, shoulderY: 0.4 },

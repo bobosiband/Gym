@@ -10,6 +10,6 @@
 export type { PoseLandmark, PoseLandmarks } from './PoseLandmark.js';
 export { PoseLandmarkIndex } from './PoseLandmark.js';
 export { PoseGeometry } from './PoseGeometry.js';
-export type { PoseFrameListener, PoseSource } from './PoseSource.js';
+export type { PoseFrameListener, PoseLostListener, PoseSource } from './PoseSource.js';
 export type { RepDetector, RepObservation } from './RepDetector.js';
 export { RepCounter } from './RepCounter.js';
