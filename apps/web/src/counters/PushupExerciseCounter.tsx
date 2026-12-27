@@ -2,9 +2,11 @@ import { RepCounter } from '@gym/pose';
 import type { PoseLandmarks, PoseSource } from '@gym/pose';
 import { MediaPipePoseSource, SkeletonRenderer } from '@gym/pose/browser';
 import { StrictPushupRepDetector } from '@gym/exercise-pushup';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { DebugSessionRecorder } from './DebugSessionRecorder.js';
 import type { ExerciseCounterProps } from './ExerciseCounterComponent.js';
+import { FrameRateMeter } from './FrameRateMeter.js';
 
 type Status = 'idle' | 'starting' | 'running' | 'stopped' | 'error';
 type Phase = 'unknown' | 'up' | 'down' | 'pause' | 'dropout';
@@ -23,6 +25,14 @@ type ArmingState = 'countdown' | 'waitingForPosition' | 'holding' | 'armed' | 'd
  * the rep count; the arming-state banner at the top of the frame
  * tells the user what is happening before the counter is actually
  * ready ("Get ready", "Get into position", "Hold still", "Ready").
+ *
+ * When `?debug=1` is present in the page URL the widget also runs a
+ * {@link DebugSessionRecorder} and a {@link FrameRateMeter}, exposes
+ * live fps / no-pose share / arming / phase in a status line, and
+ * offers a "Download debug session" button that packages the
+ * landmark + observation stream into an on-device JSON file. The
+ * camera stream is never recorded; only landmarks and timestamps go
+ * into the payload.
  */
 export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.Element {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -30,6 +40,11 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
   const sourceRef = useRef<PoseSource | null>(null);
   const counterRef = useRef<RepCounter>(new RepCounter(new StrictPushupRepDetector()));
   const rendererRef = useRef<SkeletonRenderer>(new SkeletonRenderer());
+  const debugEnabled = useMemo(() => isDebugEnabled(), []);
+  const recorderRef = useRef<DebugSessionRecorder | null>(
+    debugEnabled ? new DebugSessionRecorder() : null
+  );
+  const meterRef = useRef<FrameRateMeter | null>(debugEnabled ? new FrameRateMeter() : null);
   const [status, setStatus] = useState<Status>('idle');
   const [count, setCount] = useState<number>(0);
   const [angle, setAngle] = useState<number | null>(null);
@@ -39,18 +54,9 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
   const [armingState, setArmingState] = useState<ArmingState>('countdown');
   const [posePresent, setPosePresent] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const handleFrame = useCallback((landmarks: PoseLandmarks) => {
-    drawOverlay(canvasRef.current, videoRef.current, rendererRef.current, landmarks);
-    counterRef.current.processFrame(landmarks);
-    syncFromCounter(counterRef.current);
-  }, []);
-
-  const handlePoseLost = useCallback((nowMs: number) => {
-    clearOverlay(canvasRef.current);
-    counterRef.current.processPoseLost(nowMs);
-    syncFromCounter(counterRef.current);
-  }, []);
+  const [fps, setFps] = useState<number>(0);
+  const [noPoseShare, setNoPoseShare] = useState<number>(0);
+  const [recordedFrames, setRecordedFrames] = useState<number>(0);
 
   const syncFromCounter = useCallback((counter: RepCounter) => {
     setCount(counter.getCount());
@@ -63,11 +69,52 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
     setPosePresent(observation?.posePresent ?? true);
   }, []);
 
+  const syncDebugMeters = useCallback(() => {
+    const meter = meterRef.current;
+    const recorder = recorderRef.current;
+    if (meter !== null) {
+      setFps(meter.getFps());
+      setNoPoseShare(meter.getNoPoseShare());
+    }
+    if (recorder !== null) {
+      setRecordedFrames(recorder.size());
+    }
+  }, []);
+
+  const handleFrame = useCallback(
+    (landmarks: PoseLandmarks) => {
+      drawOverlay(canvasRef.current, videoRef.current, rendererRef.current, landmarks);
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      counterRef.current.processFrame(landmarks);
+      const observation = counterRef.current.getLastObservation();
+      meterRef.current?.observe(nowMs, true);
+      recorderRef.current?.recordFrame(nowMs, landmarks, observation);
+      syncFromCounter(counterRef.current);
+      syncDebugMeters();
+    },
+    [syncFromCounter, syncDebugMeters]
+  );
+
+  const handlePoseLost = useCallback(
+    (nowMs: number) => {
+      clearOverlay(canvasRef.current);
+      counterRef.current.processPoseLost(nowMs);
+      const observation = counterRef.current.getLastObservation();
+      meterRef.current?.observe(nowMs, false);
+      recorderRef.current?.recordPoseLost(nowMs, observation);
+      syncFromCounter(counterRef.current);
+      syncDebugMeters();
+    },
+    [syncFromCounter, syncDebugMeters]
+  );
+
   const start = useCallback(async () => {
     if (videoRef.current === null) {
       return;
     }
     counterRef.current.reset();
+    recorderRef.current?.clear();
+    meterRef.current?.clear();
     setCount(0);
     setAngle(null);
     setPhase('unknown');
@@ -76,11 +123,18 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
     setArmingState('countdown');
     setPosePresent(false);
     setErrorMessage(null);
+    setFps(0);
+    setNoPoseShare(0);
+    setRecordedFrames(0);
     setStatus('starting');
     try {
       const source = new MediaPipePoseSource({ videoElement: videoRef.current });
       sourceRef.current = source;
       await source.start(handleFrame, handlePoseLost);
+      recorderRef.current?.captureSourceInfo(
+        videoRef.current,
+        MediaPipePoseSource.defaults.modelAssetUrl
+      );
       setStatus('running');
     } catch (err) {
       setStatus('error');
@@ -109,6 +163,26 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
     setStatus('idle');
     props.onCancel?.();
   }, [props]);
+
+  const downloadDebugSession = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (recorder === null) {
+      return;
+    }
+    const payload = recorder.snapshot();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `gym-pushup-debug-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    anchor.rel = 'noopener';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -164,6 +238,23 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
           </>
         ) : null}
       </div>
+      {debugEnabled ? (
+        <aside className="exercise-counter-debug" aria-label="Debug mode">
+          <p className="exercise-counter-debug-line">
+            <strong>debug</strong>
+            <span> fps {fps.toFixed(1)}</span>
+            <span> | no-pose {(noPoseShare * 100).toFixed(0)}%</span>
+            <span> | frames {recordedFrames}</span>
+          </p>
+          <button type="button" onClick={downloadDebugSession} disabled={recordedFrames === 0}>
+            Download debug session
+          </button>
+          <p className="exercise-counter-debug-note">
+            Debug mode records landmarks and timestamps in memory only. No pixels leave your device.
+            The download is a local file.
+          </p>
+        </aside>
+      ) : null}
       {errorMessage !== null ? (
         <p role="alert" className="form-error">
           {errorMessage}
@@ -171,6 +262,24 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
       ) : null}
     </section>
   );
+}
+
+/**
+ * True when the page URL carries `?debug=1`. Checked once at
+ * component construction so toggling the query string requires a
+ * reload (debug mode is a build-switchable feature, not a runtime
+ * toggle, and lives entirely in the owner's hands).
+ */
+function isDebugEnabled(): boolean {
+  if (typeof window === 'undefined' || typeof window.location === 'undefined') {
+    return false;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('debug') === '1';
+  } catch {
+    return false;
+  }
 }
 
 /**

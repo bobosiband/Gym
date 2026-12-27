@@ -135,7 +135,23 @@ package "apps/web/src" {
       - renderer: SkeletonRenderer
       - armingState: ArmingState
       - posePresent: boolean
+      - recorder: DebugSessionRecorder | null
+      - meter: FrameRateMeter | null
       + render(): JSX.Element
+    }
+    class DebugSessionRecorder {
+      + recordFrame(ms, landmarks, obs): void
+      + recordPoseLost(ms, obs): void
+      + captureSourceInfo(video, model): void
+      + snapshot(): DebugSessionPayload
+      + clear(): void
+      + size(): number
+    }
+    class FrameRateMeter {
+      + observe(ms, posePresent): void
+      + getFps(): number
+      + getNoPoseShare(): number
+      + clear(): void
     }
     class Feedback <<type>> {
       + level: "ok" | "warn" | "info"
@@ -178,6 +194,8 @@ ExerciseCounter --> ExerciseCounterRegistry
 ExerciseCounterRegistry --> ExerciseCounterComponent
 PushupExerciseCounter ..|> ExerciseCounterComponent
 PushupExerciseCounter ..> Feedback
+PushupExerciseCounter --> DebugSessionRecorder
+PushupExerciseCounter --> FrameRateMeter
 DefaultExerciseCounterRegistryFactory --> ExerciseCounterRegistry
 DefaultExerciseCounterRegistryFactory ..> PushupExerciseCounter
 
