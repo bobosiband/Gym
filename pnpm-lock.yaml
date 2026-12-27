@@ -150,6 +150,31 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@20.19.43)(jsdom@25.0.1)
 
+  infra/budget:
+    dependencies:
+      aws-cdk-lib:
+        specifier: ^2.158.0
+        version: 2.275.0(constructs@10.8.1)
+      constructs:
+        specifier: ^10.3.0
+        version: 10.8.1
+    devDependencies:
+      '@types/node':
+        specifier: ^20.19.0
+        version: 20.19.43
+      aws-cdk:
+        specifier: ^2.158.0
+        version: 2.1146.1
+      tsx:
+        specifier: ^4.19.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.6.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.9
+        version: 2.1.9(@types/node@20.19.43)(jsdom@25.0.1)
+
   infra/logging:
     dependencies:
       aws-cdk-lib:

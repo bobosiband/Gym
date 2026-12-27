@@ -1,0 +1,26 @@
+{
+  "name": "@gym/infra-budget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AWS CDK app: account-wide monthly cost budget with email alerts at 50/80/100 percent of actual and 100 percent of forecast spend.",
+  "scripts": {
+    "lint": "eslint bin lib --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "synth": "cdk synth --app \"npx tsx bin/budget.ts\"",
+    "diff": "cdk diff --app \"npx tsx bin/budget.ts\"",
+    "deploy": "cdk deploy --require-approval never --app \"npx tsx bin/budget.ts\""
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.158.0",
+    "constructs": "^10.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "aws-cdk": "^2.158.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.9"
+  }
+}
