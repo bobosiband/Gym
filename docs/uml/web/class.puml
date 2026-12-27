@@ -133,6 +133,8 @@ package "apps/web/src" {
     class PushupExerciseCounter <<React,lazy>> {
       - counter: RepCounter
       - renderer: SkeletonRenderer
+      - armingState: ArmingState
+      - posePresent: boolean
       + render(): JSX.Element
     }
     class Feedback <<type>> {

@@ -48,4 +48,30 @@ export class RepCounter {
     }
     return false;
   }
+
+  /**
+   * Called when the underlying pose source failed to find a pose this
+   * frame. Detectors that implement {@link RepDetector.onPoseLost} get
+   * a chance to react; detectors that do not implement it have the
+   * last observation carried forward with `posePresent: false` so the
+   * UI can hide the skeleton overlay.
+   *
+   * Always returns `false`: a lost pose can never complete a rep.
+   */
+  public processPoseLost(nowMs: number): boolean {
+    if (typeof this.detector.onPoseLost === 'function') {
+      const observation = this.detector.onPoseLost(nowMs);
+      this.lastObservation = observation;
+      if (observation.repCompleted) {
+        this.count += 1;
+        return true;
+      }
+      return false;
+    }
+    const last = this.lastObservation;
+    if (last !== null) {
+      this.lastObservation = { ...last, posePresent: false };
+    }
+    return false;
+  }
 }

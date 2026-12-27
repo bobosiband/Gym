@@ -9,6 +9,7 @@ import type { ExerciseCounterProps } from './ExerciseCounterComponent.js';
 type Status = 'idle' | 'starting' | 'running' | 'stopped' | 'error';
 type Phase = 'unknown' | 'up' | 'down' | 'pause' | 'dropout';
 type View = 'front' | 'side' | 'unknown';
+type ArmingState = 'countdown' | 'waitingForPosition' | 'holding' | 'armed' | 'disarmed';
 
 /**
  * Push-up counter widget. Composes a {@link MediaPipePoseSource}
@@ -18,10 +19,10 @@ type View = 'front' | 'side' | 'unknown';
  *
  * The widget draws a mirrored skeleton overlay on top of the camera
  * feed so the user can see what the detector sees. Posture, phase,
- * detected view, and the current elbow angle are shown in text
- * alongside the rep count; the failReason of the latest frame is
- * surfaced inside the posture-aware live region so screen readers
- * announce "wrists not below shoulders" and friends.
+ * detected view, and the current signal are shown in text alongside
+ * the rep count; the arming-state banner at the top of the frame
+ * tells the user what is happening before the counter is actually
+ * ready ("Get ready", "Get into position", "Hold still", "Ready").
  */
 export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.Element {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -35,17 +36,31 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
   const [phase, setPhase] = useState<Phase>('unknown');
   const [view, setView] = useState<View>('unknown');
   const [failReason, setFailReason] = useState<string | null>(null);
+  const [armingState, setArmingState] = useState<ArmingState>('countdown');
+  const [posePresent, setPosePresent] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleFrame = useCallback((landmarks: PoseLandmarks) => {
     drawOverlay(canvasRef.current, videoRef.current, rendererRef.current, landmarks);
     counterRef.current.processFrame(landmarks);
-    setCount(counterRef.current.getCount());
-    const observation = counterRef.current.getLastObservation();
+    syncFromCounter(counterRef.current);
+  }, []);
+
+  const handlePoseLost = useCallback((nowMs: number) => {
+    clearOverlay(canvasRef.current);
+    counterRef.current.processPoseLost(nowMs);
+    syncFromCounter(counterRef.current);
+  }, []);
+
+  const syncFromCounter = useCallback((counter: RepCounter) => {
+    setCount(counter.getCount());
+    const observation = counter.getLastObservation();
     setAngle(observation?.signalValue ?? null);
     setPhase((observation?.phaseLabel as Phase | undefined) ?? 'unknown');
     setView((observation?.view as View | undefined) ?? 'unknown');
     setFailReason(observation?.failReason ?? null);
+    setArmingState((observation?.armingState as ArmingState | undefined) ?? 'countdown');
+    setPosePresent(observation?.posePresent ?? true);
   }, []);
 
   const start = useCallback(async () => {
@@ -58,12 +73,14 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
     setPhase('unknown');
     setView('unknown');
     setFailReason(null);
+    setArmingState('countdown');
+    setPosePresent(false);
     setErrorMessage(null);
     setStatus('starting');
     try {
       const source = new MediaPipePoseSource({ videoElement: videoRef.current });
       sourceRef.current = source;
-      await source.start(handleFrame);
+      await source.start(handleFrame, handlePoseLost);
       setStatus('running');
     } catch (err) {
       setStatus('error');
@@ -71,7 +88,7 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
       setErrorMessage(message);
       props.onError?.(err);
     }
-  }, [handleFrame, props]);
+  }, [handleFrame, handlePoseLost, props]);
 
   const finish = useCallback(async () => {
     const source = sourceRef.current;
@@ -99,8 +116,7 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
     };
   }, []);
 
-  const inPosition = phase === 'up' || phase === 'down' || phase === 'dropout';
-  const feedback = resolveFeedback(inPosition, failReason);
+  const feedback = resolveFeedback(armingState, phase, failReason, posePresent);
   const setupHint =
     status === 'idle' || status === 'starting'
       ? 'Place your phone on the floor in front of you, about an arm’s length away, so your head, shoulders and arms are in view.'
@@ -117,6 +133,7 @@ export default function PushupExerciseCounter(props: ExerciseCounterProps): JSX.
         ) : null}
         <span className="exercise-counter-signal"> | phase {phase}</span>
         <span className="exercise-counter-signal"> | view {view}</span>
+        <span className="exercise-counter-signal"> | arming {armingState}</span>
       </p>
       <p
         role="status"
@@ -188,24 +205,61 @@ function drawOverlay(
   renderer.render(context, landmarks, { width, height }, { mirrored: true });
 }
 
+/**
+ * Wipe the skeleton overlay when the pose source reports a lost pose.
+ * Leaving stale skeleton pixels on screen misleads the user into
+ * thinking the detector is still tracking them.
+ */
+function clearOverlay(canvas: HTMLCanvasElement | null): void {
+  if (canvas === null) {
+    return;
+  }
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    return;
+  }
+  context.clearRect(0, 0, canvas.width, canvas.height);
+}
+
 interface Feedback {
   readonly level: 'ok' | 'warn' | 'info';
   readonly message: string;
 }
 
 /**
- * Translate the detector's `failReason` plus the current posture state
- * into the user-facing status line. Pairs the short, concrete tags
- * from {@link StrictPushupRepDetector} ("go lower", "lock out at the
- * top", "rep timing out of range") with full English sentences the
- * user can act on, so a rejected rep is never silent.
+ * Translate the arming state, phase, and failReason into the
+ * user-facing status line. The arming state comes first: while the
+ * gate is in `countdown`, `waitingForPosition`, `holding` or
+ * `disarmed` the counter is not actually counting, so the user needs
+ * to see that before any rep-quality tips.
  */
-function resolveFeedback(inPosition: boolean, failReason: string | null): Feedback {
-  if (!inPosition) {
-    if (failReason !== null) {
-      return { level: 'warn', message: `Get into position (${failReason})` };
-    }
-    return { level: 'warn', message: 'Get into position' };
+function resolveFeedback(
+  armingState: ArmingState,
+  phase: Phase,
+  failReason: string | null,
+  posePresent: boolean
+): Feedback {
+  if (!posePresent) {
+    return { level: 'warn', message: 'Looking for you' };
+  }
+  switch (armingState) {
+    case 'countdown':
+      return { level: 'info', message: 'Get ready' };
+    case 'waitingForPosition':
+      return { level: 'warn', message: 'Get into position' };
+    case 'holding':
+      return { level: 'info', message: 'Hold still' };
+    case 'disarmed':
+      return {
+        level: 'warn',
+        message:
+          failReason === 'keep the phone still' ? 'Keep the phone still' : 'Get back into position',
+      };
+    case 'armed':
+      break;
+  }
+  if (phase === 'pause') {
+    return { level: 'warn', message: 'Paused' };
   }
   if (failReason === 'go lower') {
     return { level: 'info', message: 'Go lower' };
@@ -216,7 +270,7 @@ function resolveFeedback(inPosition: boolean, failReason: string | null): Feedba
   if (failReason === 'rep timing out of range') {
     return { level: 'info', message: 'Slow the rep down a touch' };
   }
-  return { level: 'ok', message: 'In position' };
+  return { level: 'ok', message: 'Ready' };
 }
 
 /**

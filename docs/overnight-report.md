@@ -1,8 +1,132 @@
-# Overnight report: 2026-11-13
+# Overnight report: 2026-12-27
 
-This session is three independent PRs, landed in order. Entries are added to this file as each part completes.
+## Login status
 
-## Part 1: APP_PUBLIC_URL tightening and doc refresh (PR bongani/auth-public-app-url)
+- GitHub (`gh`): logged in as `bobosiband`.
+- AWS (`aws sts get-caller-identity`): logged in as `arn:aws:iam::074412166662:user/kinEvents`.
+- Vercel (`vercel whoami`): NOT logged in. The push-up counter PRs will merge after CI passes but the Vercel production deploy for `apps/web` is deferred until the owner runs `vercel login` and either re-triggers Vercel from this branch or runs `vercel deploy --prod` from the repo root. GitHub Pushes will still trigger Vercel's own Git integration if it is enabled on the repo.
+
+## Part 1 PR1: false-rep fix (branch bongani/pushup-exact-count, 2026-12-27)
+
+New classes under `packages/exercise-pushup/src/strategies/`:
+
+- `PushupArmingGate`: view-independent arming state machine. States are
+  `countdown` (5 s default, no counting), `waitingForPosition`,
+  `holding` (user is in a valid start pose but has not held still long
+  enough), `armed`, `disarmed`. Valid start position needs a
+  near-straight arm (>=130 degrees) plus wrists below the hips when
+  hips are visible or wrists well below the shoulders when they are
+  not. Arms only after the user holds the pose still (max drift 0.1
+  normalised) for 1000 ms. Disarms when shoulders rise above the
+  wrists (standing up), after 1500 ms of pose loss, or on a forced
+  disarm from the phone-motion guard.
+- `PhoneMotionGuard`: compares current shoulder and wrist positions
+  against the anchor captured at arming. Flags motion only when both
+  shoulders _and_ both wrists shifted by the same vector (coherent
+  translation): a real rep moves the shoulders but keeps the wrists
+  planted, so the two vectors disagree and the guard stays quiet. The
+  shoulder-width ratio check stays very permissive because a real
+  side-view rep halves the apparent shoulder width through torso
+  rotation, and a tight ratio would false-fire every rep.
+
+`StrictPushupRepDetector` now runs both through every frame ahead of
+the per-view strategy. Until the gate is `armed` the detector returns
+`{ repCompleted: false, phaseLabel: 'unknown' | 'pause', armingState,
+failReason }` and never dispatches to the rep strategy. When the gate
+tears down after being armed the detector reports `phaseLabel: 'pause'`,
+matching the legacy "counting suspended" label.
+
+The pose source and detector interfaces grew an optional "no pose"
+hook:
+
+- `PoseSource.start(listener, lostListener?)`: `MediaPipePoseSource`
+  now calls `lostListener(timestampMs)` for every frame it processes
+  that produced no landmarks (previously it silently ate those frames).
+- `RepDetector.onPoseLost?(nowMs)`: optional callback. The push-up
+  detector implements it to advance the arming gate's lost timer and
+  the shared posture-hold watchdog without disturbing the in-flight
+  phase, so a short MediaPipe gap during a rep bottom no longer kills
+  the in-progress rep.
+- `RepCounter.processPoseLost(nowMs)`: new entry point the pose source
+  calls through; detectors without an `onPoseLost` fall back to
+  carrying the last observation forward with `posePresent: false` so
+  the UI can hide the skeleton overlay.
+
+`apps/web/src/counters/PushupExerciseCounter.tsx` wires the new
+callback through `MediaPipePoseSource`, clears the skeleton overlay on
+pose loss, surfaces the arming state in the status line, and renames
+the pre-rep feedback to track the gate ("Get ready" during countdown,
+"Get into position", "Hold still", "Keep the phone still" on motion,
+"Ready" once armed).
+
+### Tests
+
+New files under `tests/exercise-pushup/`:
+
+- `PushupArmingGate.test.ts` (9 tests): countdown, arming, stay-armed
+  through a bent-arm frame, reject sitting pose, reject arms-above-
+  shoulders ("wave") pose, no-arm while shifting, standing-up disarms,
+  `observeLost` timeout, `forceDisarm`.
+- `PhoneMotionGuard.test.ts` (4 tests): steady plank no-motion, real
+  rep (shoulders drop, wrists planted) no-motion, coherent camera pan
+  triggers, missing wrist visibility is not treated as motion.
+- `NoPushupScenarios.test.ts` (7 tests, all `toBe(0)`): phone
+  placement countdown, sitting leans toward phone (front), side-on
+  sitting arm bend with hips hidden, sitting still, standing up at the
+  end of a set, mid-set coherent phone shift, front-view knee bends.
+
+Existing tests kept passing by passing `arming: { countdownSeconds: 0,
+armHoldMs: 0 }` and `phoneMotion: { coherentShiftThreshold: 1 }` where
+the test's `pushupFrame`/`frontPushupFrame` fixtures use the current
+helper that moves the wrists together with the shoulder angle (the
+helper does not model realistic planted wrists; the fixture tests do,
+because the wrists in the real MediaPipe output stay near-planted).
+
+`tests/exercise-pushup/VideoFixture.test.ts` tightened to require
+`>= 7` reps on the front clip (no regression; the detector already
+hits 7) and `>= 5` on the side clip (unchanged floor). PR2 will
+tighten these to `toBe(7)` and `toBe(9)`.
+
+Final test result across the repo: 493 tests passing in 12 packages
+(exercise-pushup went from 91 to 111 tests; everything else unchanged).
+TypeScript lint, Prettier, style-check and uml-check all pass. The
+pre-existing `tsc --noEmit` failure in `services/achievements`
+(`AchievementsApi` export mismatch in `@gym/contracts`) is on main and
+is outside the scope of this PR.
+
+### UML
+
+`docs/uml/pushup-counter/class.puml` updated with the two new classes
+(`PushupArmingGate`, `PhoneMotionGuard`), the detector's new fields,
+and the pose source and detector interface changes.
+
+### Deferred to PR2 and later
+
+- Side-view fix (Step 2b): the side clip still counts only 5 of 9 reps
+  because bottoms fall inside MediaPipe pose gaps.
+- Live-app Step 3 work: model comparison (lite vs full vs heavy),
+  `?debug=1` session-recording mode, Chromium end-to-end fake camera
+  test, time-based smoothing to make the count framerate-independent.
+- Exact-count assertions (Step 4): `toBe(7)` / `toBe(9)` plus rep-time
+  matching will land with the side-view fix in PR2.
+
+---
+
+## Part 1 Step 1: true rep counts from the owner clips (2026-12-27)
+
+Extracted a 5 fps contact sheet from each clip with `ffmpeg -vf fps=5,scale=320:-1,tile=10x8`, visually counted reps, and cross-checked against the committed fixtures (`front-10.json`, `side-10.json`) using mid-shoulder y and best-arm elbow angle.
+
+- **Front clip (`front-10.mov`, 14.93 s, 1920x1080, 30 fps): 7 reps**. Bottoms at approximately 4.3, 5.5, 6.8, 8.0, 9.3, 10.6 and 11.9 s. Confirms the owner's revised count and the current detector already finds all seven.
+- **Side clip (`side10.mov`, 14.93 s, 1920x1080, 30 fps): 9 reps**. Bottoms at approximately 2.3, 3.4, 4.6, 5.8, 7.0, 8.3, 9.5, 10.7 and 12.0 s. Reps 2, 5, 6, 8 and 9 bottom out inside pose gaps (MediaPipe loses the pose for 150 to 500 ms during the deepest point of each rep). The current detector lands 5 of these 9.
+- **Correction** to the earlier overnight-report claim that both clips contain ten reps: file names like `front-10` and `side10` reflected the owner's intent, not what the clip contains. True counts are 7 front, 9 side.
+
+Decision: treat 7 and 9 as the ground truth for Step 4 (`toBe(7)`, `toBe(9)`). PR1 will keep the >=5 floor until the side detector is fixed in PR2.
+
+This session is split across several branches. Entries are added to this file as each part completes. The 2026-11-13 entries below are preserved.
+
+---
+
+## Part 1 (2026-11-13): APP_PUBLIC_URL tightening and doc refresh (PR bongani/auth-public-app-url)
 
 The 2026-11-09 fix (PR #28) already landed the separate `APP_PUBLIC_URL` config and validator. Two gaps remained:
 
