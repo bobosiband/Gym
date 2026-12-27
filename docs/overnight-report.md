@@ -40,7 +40,30 @@
 
 ### Not done and why
 
-- **Step 3 (live-app parity)**: the pose-loss signalling and overlay hiding shipped in PR #34; time-based smoothing shipped inside PR #37's new strategy; the `?debug=1` session-recording UI shipped in PR #39. Still outstanding: model comparison across MediaPipe `lite`/`full`/`heavy` (needs a Python + MediaPipe + model-download step before fixtures can be regenerated with each model) and the Chromium fake-camera end-to-end test (needs Playwright plus the owner's real clips played through it). The debug mode makes both of those easier to do later because the owner can now record one real session per model on a phone and compare the three JSON files offline without CI.
+- **Step 3 (live-app parity)**: the pose-loss signalling and overlay hiding shipped in PR #34; time-based smoothing shipped inside PR #37's new strategy; the `?debug=1` session-recording UI shipped in PR #39. Model comparison across MediaPipe `lite`/`full`/`heavy` ran offline (see table below). The Chromium fake-camera end-to-end test is still outstanding; it needs Playwright plus the owner's real clips played through the app, which is out of scope for a CI-only branch and now partially covered by the debug mode (owner records one real session per model on their phone and compares the three JSON files).
+
+### Model comparison (2026-12-27, offline, raw clips)
+
+Ran `scripts/pose_fixture_generator.py` with each of `pose_landmarker_{lite,full,heavy}.task` at 30 fps against both clips. "no-pose" is the fraction of sampled frames where at least one shoulder landed below the 0.4 visibility floor. "raw cycles" is the count of complete `elbow >= 130 -> elbow <= 95 -> elbow >= 130` transitions on the most visible arm, which is the maximum the committed detector could theoretically hit against a given fixture.
+
+| Clip     | Model | Frames | No-pose | Raw elbow cycles | True count |
+| -------- | ----- | ------ | ------- | ---------------- | ---------- |
+| front-10 | lite  | 448    | 1.1%    | 10 (over-counts) | 7          |
+| front-10 | full  | 448    | 1.8%    | 7                | 7          |
+| front-10 | heavy | 448    | 0.4%    | 7                | 7          |
+| side10   | lite  | 447    | 20.4%   | 7 (under-counts) | 9          |
+| side10   | full  | 447    | 25.5%   | 9                | 9          |
+| side10   | heavy | 447    | 2.2%    | 9                | 9          |
+
+- **Lite** (current app default, approx 5 MB): over-counts on front (shoulder noise fires false down/up cycles) and under-counts on side (misses two reps whose arm angle never quite reached the down threshold).
+- **Full** (approx 9 MB): matches the true count on both clips. Still has heavy pose-loss on side (25.5%) which is what forces the gap-as-bottom logic.
+- **Heavy** (approx 30 MB): matches the true count and only has 2.2% pose-loss on side. A detector tuned against a heavy-model side fixture would almost certainly hit 9 of 9 without any gap-handling at all.
+
+**Recommendation**: switch the browser app's `MediaPipePoseSource` default model from lite to **heavy**, regenerate both committed fixtures with heavy, and re-run PR #37's side assertion. The one-time 25 MB extra download at session start is a reasonable price for the accuracy jump. If the owner rejects the model size, **full** is a safe middle ground: it matches the true count and keeps the lite-sized pose quality on the front view.
+
+Switching the model also means rechecking the arming gate thresholds: the new MediaPipe + OpenCV combination the comparison ran under produces landscape-orientation landmarks for the raw .mov files (rotation metadata is now applied inside OpenCV), whereas the committed fixtures used the older portrait orientation. Regenerating fixtures with the current pipeline will shift every landmark coordinate; the arming gate's `wristBelowHipBy` / `wristBelowShoulderBy` thresholds and the strategy's shoulder-y calibration should be re-validated against the new coordinate system before the switch ships.
+
+Deferred to a follow-up because the switch touches the app default, the committed fixtures, and the detector thresholds together, and the owner should sign off on the extra 25 MB download before it lands.
 
 ---
 
