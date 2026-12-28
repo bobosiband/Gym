@@ -128,12 +128,14 @@ Every service listed below is a bounded context. Each owns its own data store an
 
 #### services/reminders (Stage 4)
 
-- **Purpose.** Web push notifications. Only fires when nothing has been logged today or a streak is at risk.
-- **Proposed language.** TypeScript (pending owner approval).
-- **Infra.** AWS EventBridge Scheduler + Lambda.
-- **Data store.** DynamoDB (push subscription tokens).
-- **Events in.** `workout.logged`.
+- **Purpose.** Email reminders at up to three slots a day, each in the user's own local time. Fires only when the day is not already counted and the user is active (silent after 7 days of no counted activity). The last-call slot embeds a server-rendered countdown GIF.
+- **Language.** TypeScript.
+- **Infra.** AWS Lambda behind an HTTP API Gateway v2, DynamoDB on demand, one EventBridge rule (rate 15 minutes) targeting a scheduler Lambda. SSM Parameter Store (standard tier). No Cognito, SES, WAF, NAT, VPC, provisioned concurrency, or KMS customer-managed keys. Email is sent through Gmail SMTP via Nodemailer, shared with the auth service.
+- **Data store.** One DynamoDB table: user state rows (`STATE`), per-user slot claims (`CLAIM#<localDate>#<slot>`), a daily cap counter (`CAP#<utcDate>`). A sparse GSI `byDueBucket` partitioned on the constant `DUE` with `nextDueAtMs` as the range key powers the scheduler. DynamoDB TTL sweeps old claims and cap rows.
+- **Events in.** None (pulls fresh numbers from the progress service's internal route on each tick).
 - **Events out.** None.
+- **Channels.** Behind a `ReminderChannel` interface so phone notifications can be added later as a new file beside `NodemailerReminderChannel`. The planned standalone mail service can swap in by the same route.
+- **Decision.** The earlier design pencilled this as web push. The rebuild moved to email: VAPID web push needs a service worker subscription that is awkward to keep alive on iOS Safari, and the email path is already free through the shared Gmail SMTP account. See `services/reminders/README.md` for slot rules, the claim/retry state machine, and the countdown-GIF design.
 
 ## Design patterns in use
 

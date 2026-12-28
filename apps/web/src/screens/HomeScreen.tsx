@@ -3,6 +3,7 @@ import type { ProgressApi } from '@gym/contracts';
 
 import { useAppDependencies } from '../app/AppContext.js';
 import { DailyTargetPanel } from './DailyTargetPanel.js';
+import { RemindersPanel } from './RemindersPanel.js';
 
 /**
  * Logged-in landing screen.
@@ -18,7 +19,8 @@ import { DailyTargetPanel } from './DailyTargetPanel.js';
  * fire-and-forget: a failure never blocks the rest of the screen.
  */
 export function HomeScreen(): JSX.Element {
-  const { navigator, authorized, progressApi, resolveTimeZone } = useAppDependencies();
+  const { navigator, authorized, progressApi, remindersApi, resolveTimeZone } =
+    useAppDependencies();
   const [progress, setProgress] = useState<ProgressApi.ProgressState | null>(null);
   const [today, setToday] = useState<ProgressApi.ProgressToday | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,9 +90,11 @@ export function HomeScreen(): JSX.Element {
   return (
     <section aria-labelledby="home-title">
       <h1 id="home-title">Welcome back</h1>
-      {progressApi !== null ? (
+      {progressApi !== null || remindersApi !== null ? (
         <div className="progress-grid">
-          {loading && progress === null ? <p aria-live="polite">Loading your progress...</p> : null}
+          {progressApi !== null && loading && progress === null ? (
+            <p aria-live="polite">Loading your progress...</p>
+          ) : null}
           {loadError !== null ? (
             <p role="alert" className="form-error">
               {loadError}
@@ -105,6 +109,7 @@ export function HomeScreen(): JSX.Element {
               onUpdated={onTargetUpdated}
             />
           ) : null}
+          {remindersApi !== null ? <RemindersPanel client={remindersApi} /> : null}
         </div>
       ) : null}
       <p>Pick what to do next.</p>

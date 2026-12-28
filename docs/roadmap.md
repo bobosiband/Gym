@@ -45,13 +45,11 @@ The order within each group is not a schedule.
 
 ### Reminders that get cheekier near local midnight
 
-- **Owning service.** `services/reminders` (Stage 4).
-- **What it does.** Web Push notifications. Only fires when nothing has been logged today or the streak is at risk; copy escalates in tone from "friendly" to "urgent" as the user's local midnight approaches.
-- **Consumes.** `workout.logged.v1` (to know what has been logged today), `streak.broken.v1`, `streak.frozen.v1`.
+- **Status.** Built in Stage 4 as `services/reminders`.
+- **What it does.** Three named email slots per day in the user's own local time (morning 08:00, midday 12:00, last-call 22:00). The last-call slot embeds a server-rendered countdown GIF. The service pulls today's reps and the user's time zone from `services/progress` on each 15-minute tick instead of keeping its own streak state.
+- **Consumes.** Nothing on the bus today. Reads the progress service's internal IAM-gated route per tick.
 - **Emits.** None.
-- **Open questions.**
-  - Where does the local midnight come from? Pull the user's time zone from `services/progress` via its public API, or require the client to pass the next-local-midnight timestamp with its push subscription.
-  - Pre-written copy, or a tiny on-device WebLLM shaping? Owner's call; keep the fallback copy strict so an inference failure never produces an invented fact.
+- **Channels.** Email only today, behind a `ReminderChannel` interface. Phone notifications land later as a new `ReminderChannel` implementation beside `NodemailerReminderChannel`; the planned standalone mail service swaps the sender by the same route.
 
 ### Story quests with time-limited bosses
 

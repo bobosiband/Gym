@@ -1,0 +1,31 @@
+@startuml
+title Gym reminders: turning the master switch on
+
+skinparam shadowing false
+
+actor User as U
+participant "RemindersPanel\n(apps/web)" as W
+participant "PutSettingsHandler\n(services/reminders)" as H
+participant "RemindersService" as S
+participant "HttpAuthMeClient" as AuthMe
+participant "AuthHandler\n(services/auth)" as AuthSrv
+participant "ReminderRepository" as Repo
+
+U -> W: toggle "Send me reminders"
+W -> H: PUT /reminders/settings (JWT bearer, X-Time-Zone)
+H -> S: setSettings(userId, token, settings, zone)
+S -> AuthMe: fetchVerifiedEmail(token)
+AuthMe -> AuthSrv: GET /auth/me
+AuthSrv --> AuthMe: { user: { email, emailVerified } }
+AuthMe --> S: { email, emailVerified }
+alt emailVerified == false
+  S --> H: settings with enabled = false
+  note right of S: The flipping-on attempt is silently downgraded\nso the user is never told the email bounced
+else emailVerified == true
+  S -> Repo: putState({ email, nextDueAtMs, settings })
+  S --> H: settings with enabled = true
+end
+H --> W: 200 response
+W --> U: switches update
+
+@enduml
