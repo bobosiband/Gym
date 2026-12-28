@@ -48,16 +48,27 @@ export class AchievementService {
     return this.deps.repo.listAchievements(userId);
   }
 
-  /** Consume a `workout.logged.v1`. Idempotent on `eventId`. */
+  /**
+   * Consume a `workout.logged.v1`. Idempotent on `eventId`. The
+   * optional `timeZone` is the user's IANA zone, read from the
+   * forwarder's out-of-band attribute (the on-bus event schema is
+   * unchanged). When provided and valid, the event's UTC timestamp
+   * is resolved against the user's zone so a Sydney morning workout
+   * lands on the right local date; a missing or invalid zone falls
+   * back to UTC, which preserves the historic behaviour.
+   */
   public async handleWorkoutLogged(
-    event: WorkoutLoggedV1Event.WorkoutLoggedV1
+    event: WorkoutLoggedV1Event.WorkoutLoggedV1,
+    timeZone: string | null = null
   ): Promise<readonly AchievementRecord[]> {
     const claimed = await this.deps.processed.tryClaim(event.eventId);
     if (!claimed) {
       return [];
     }
     const snapshot = await this.ensureSnapshot(event.userId);
-    const localDate = LocalDate.fromIsoUtc(event.loggedAt, 'UTC');
+    const resolvedZone =
+      timeZone !== null && AchievementService.isValidTimeZone(timeZone) ? timeZone : 'UTC';
+    const localDate = LocalDate.fromIsoUtc(event.loggedAt, resolvedZone);
     const nextSnapshot: UserSnapshot = {
       ...snapshot,
       totalWorkouts: snapshot.totalWorkouts + 1,
@@ -67,6 +78,15 @@ export class AchievementService {
     };
     await this.deps.repo.putSnapshot(nextSnapshot);
     return this.evaluateBadges(nextSnapshot);
+  }
+
+  private static isValidTimeZone(zone: string): boolean {
+    try {
+      new Intl.DateTimeFormat('en-CA', { timeZone: zone });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Consume a `progress.level_up.v1`. Idempotent on `eventId`. */

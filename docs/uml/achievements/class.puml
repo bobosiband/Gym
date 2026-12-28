@@ -22,11 +22,12 @@ package "services/achievements/src" {
   package "achievements" {
     class AchievementService {
       + listAchievements(userId): Promise<Achievement[]>
-      + handleWorkoutLogged(event): Promise<AchievementRecord[]>
+      + handleWorkoutLogged(event, timeZone?): Promise<AchievementRecord[]>
       + handleProgressLevelUp(event): Promise<AchievementRecord[]>
     }
     class AchievementHandlers {
       + handleListAchievements(request): Promise<Response>
+      + handleGetCatalogue(): Promise<Response>
       + handleEventWebhook(request): Promise<Response>
     }
     interface AchievementRepository
@@ -43,10 +44,11 @@ package "services/achievements/src" {
   package "badges" {
     interface BadgeRule
     class BadgeRegistry
-    class FirstWorkoutBadge
-    class TotalReps100Badge
-    class SevenDayStreakBadge
-    class Level5Badge
+    class WorkoutsLoggedBadgeRule
+    class TotalRepsBadgeRule
+    class DaysInARowBadgeRule
+    class LevelReachedBadgeRule
+    class BadgeCatalogue <<constants>>
     class DefaultBadgeRegistryFactory <<factory>>
   }
 
@@ -79,14 +81,15 @@ SystemClock ..|> Clock
 CryptoIdGenerator ..|> IdGenerator
 LoggingEventPublisher ..|> EventPublisher
 
-FirstWorkoutBadge ..|> BadgeRule
-TotalReps100Badge ..|> BadgeRule
-SevenDayStreakBadge ..|> BadgeRule
-Level5Badge ..|> BadgeRule
+WorkoutsLoggedBadgeRule ..|> BadgeRule
+TotalRepsBadgeRule ..|> BadgeRule
+DaysInARowBadgeRule ..|> BadgeRule
+LevelReachedBadgeRule ..|> BadgeRule
+BadgeCatalogue ..> WorkoutsLoggedBadgeRule
+BadgeCatalogue ..> TotalRepsBadgeRule
+BadgeCatalogue ..> DaysInARowBadgeRule
+BadgeCatalogue ..> LevelReachedBadgeRule
 DefaultBadgeRegistryFactory --> BadgeRegistry
-DefaultBadgeRegistryFactory ..> FirstWorkoutBadge
-DefaultBadgeRegistryFactory ..> TotalReps100Badge
-DefaultBadgeRegistryFactory ..> SevenDayStreakBadge
-DefaultBadgeRegistryFactory ..> Level5Badge
+DefaultBadgeRegistryFactory ..> BadgeCatalogue
 
 @enduml

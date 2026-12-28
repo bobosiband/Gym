@@ -164,4 +164,83 @@ describe('EventForwarder.forward', () => {
     await forwarder.forward({ detailType: 'workout.logged.v1', detail: {} });
     expect(read).toHaveBeenCalledTimes(1);
   });
+
+  it('decorates workout.logged.v1 with the user time zone when the lookup succeeds', async () => {
+    const seen: string[] = [];
+    const httpFetch: ForwarderFetch = async (_url, init) => {
+      seen.push(init.body);
+      return { status: 204, statusText: 'No Content' };
+    };
+    const forwarder = new EventForwarder({
+      eventsUrl: 'https://worker.example.com/events',
+      keyReader: new StaticKeyReader('k'),
+      httpFetch,
+      timeZoneLookup: { lookup: async () => 'Australia/Sydney' },
+    });
+    await forwarder.forward({
+      detailType: 'workout.logged.v1',
+      detail: { eventId: 'e-1', userId: 'u-1' },
+    });
+    const body = JSON.parse(seen[0] ?? '{}') as { detail: Record<string, unknown> };
+    expect(body.detail['timeZone']).toBe('Australia/Sydney');
+  });
+
+  it('forwards without a time zone when the lookup fails', async () => {
+    const seen: string[] = [];
+    const httpFetch: ForwarderFetch = async (_url, init) => {
+      seen.push(init.body);
+      return { status: 204, statusText: 'No Content' };
+    };
+    const forwarder = new EventForwarder({
+      eventsUrl: 'https://worker.example.com/events',
+      keyReader: new StaticKeyReader('k'),
+      httpFetch,
+      timeZoneLookup: {
+        lookup: async () => {
+          throw new Error('progress down');
+        },
+      },
+    });
+    await forwarder.forward({
+      detailType: 'workout.logged.v1',
+      detail: { eventId: 'e-1', userId: 'u-1' },
+    });
+    const body = JSON.parse(seen[0] ?? '{}') as { detail: Record<string, unknown> };
+    expect(body.detail['timeZone']).toBeUndefined();
+  });
+
+  it('forwards without a time zone when the lookup returns null', async () => {
+    const seen: string[] = [];
+    const httpFetch: ForwarderFetch = async (_url, init) => {
+      seen.push(init.body);
+      return { status: 204, statusText: 'No Content' };
+    };
+    const forwarder = new EventForwarder({
+      eventsUrl: 'https://worker.example.com/events',
+      keyReader: new StaticKeyReader('k'),
+      httpFetch,
+      timeZoneLookup: { lookup: async () => null },
+    });
+    await forwarder.forward({
+      detailType: 'workout.logged.v1',
+      detail: { eventId: 'e-1', userId: 'u-1' },
+    });
+    const body = JSON.parse(seen[0] ?? '{}') as { detail: Record<string, unknown> };
+    expect(body.detail['timeZone']).toBeUndefined();
+  });
+
+  it('never calls the lookup on progress.level_up.v1', async () => {
+    const lookup = vi.fn<(userId: string) => Promise<string | null>>().mockResolvedValue('UTC');
+    const forwarder = new EventForwarder({
+      eventsUrl: 'https://worker.example.com/events',
+      keyReader: new StaticKeyReader('k'),
+      httpFetch: okFetch(),
+      timeZoneLookup: { lookup },
+    });
+    await forwarder.forward({
+      detailType: 'progress.level_up.v1',
+      detail: { eventId: 'e-1', userId: 'u-1' },
+    });
+    expect(lookup).not.toHaveBeenCalled();
+  });
 });

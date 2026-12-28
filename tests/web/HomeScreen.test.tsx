@@ -56,6 +56,7 @@ function buildDeps(overrides: Partial<AppDependencies>): AppDependencies {
     catalogueApi: new CatalogueApiClient(http, 'https://cat'),
     progressApi: null,
     remindersApi: null,
+    achievementsApi: null,
     session,
     authorized,
     navigator: new Navigator(window),

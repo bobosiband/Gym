@@ -1,11 +1,14 @@
 import {
   achievementsApiErrorSchema,
+  getBadgeCatalogueResponseSchema,
   listAchievementsResponseSchema,
   type AchievementsApi,
 } from '@gym/contracts/api/achievements';
 import { progressLevelUpV1Schema } from '@gym/contracts/events/progressLevelUp.v1';
 import { workoutLoggedV1Schema } from '@gym/contracts/events/workoutLogged.v1';
+import { z } from 'zod';
 
+import { BADGE_CATALOGUE } from '../badges/BadgeCatalogue.js';
 import { ApiErrors } from '../http/ApiErrors.js';
 import { JsonResponder } from '../http/JsonResponder.js';
 import type { JwtVerifier } from '../tokens/JwtVerifier.js';
@@ -86,7 +89,8 @@ export class AchievementHandlers {
         if (!detail.success) {
           return ApiErrors.badRequest('invalid workout.logged.v1 detail');
         }
-        await this.service.handleWorkoutLogged(detail.data);
+        const timeZone = AchievementHandlers.readOptionalTimeZone(envelope.detail);
+        await this.service.handleWorkoutLogged(detail.data, timeZone);
       } else {
         const detail = progressLevelUpV1Schema.safeParse(envelope.detail);
         if (!detail.success) {
@@ -99,6 +103,38 @@ export class AchievementHandlers {
       return ApiErrors.internalServerError();
     }
     return new Response(null, { status: 204 });
+  }
+
+  public async handleGetCatalogue(): Promise<Response> {
+    const entries: AchievementsApi.BadgeCatalogueEntry[] = BADGE_CATALOGUE.map((entry) => ({
+      badgeId: entry.rule.metadata.badgeId,
+      name: entry.rule.metadata.name,
+      description: entry.rule.metadata.description,
+      kind: entry.kind,
+      threshold: entry.threshold,
+    }));
+    const body: AchievementsApi.GetBadgeCatalogueResponse = { badges: entries };
+    const parsed = getBadgeCatalogueResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      return ApiErrors.internalServerError();
+    }
+    return JsonResponder.respond(200, parsed.data);
+  }
+
+  /**
+   * Read the optional `timeZone` string the forwarder may include
+   * alongside a `workout.logged.v1` detail. The schema in
+   * `packages/contracts` does not declare it (keeping the on-bus
+   * event schema unchanged), so we read it out of band and defer
+   * validity to `AchievementService`.
+   */
+  private static readOptionalTimeZone(detail: unknown): string | null {
+    if (typeof detail !== 'object' || detail === null) {
+      return null;
+    }
+    const value = (detail as Record<string, unknown>)['timeZone'];
+    const parseResult = z.string().min(1).max(64).safeParse(value);
+    return parseResult.success ? parseResult.data : null;
   }
 
   private static async readEnvelope(

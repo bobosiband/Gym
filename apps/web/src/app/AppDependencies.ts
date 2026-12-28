@@ -1,3 +1,4 @@
+import type { AchievementsApiClient } from '../api/AchievementsApiClient.js';
 import type { AuthApiClient } from '../api/AuthApiClient.js';
 import type { CatalogueApiClient } from '../api/CatalogueApiClient.js';
 import type { LoggingApiClient } from '../api/LoggingApiClient.js';
@@ -21,9 +22,10 @@ export type TimeZoneResolver = () => string;
  * importing singletons. Tests build this record directly with
  * in-memory fakes.
  *
- * `progressApi` is `null` when `VITE_PROGRESS_API_URL` is not
- * configured. Screens that read progress state must hide their
- * section cleanly in that case; see {@link Env.load} for the policy.
+ * `progressApi`, `remindersApi` and `achievementsApi` are `null` when
+ * their respective VITE_* URLs are unset. Screens that read these
+ * must hide their section cleanly in that case; see {@link Env.load}
+ * for the policy.
  */
 export interface AppDependencies {
   readonly authApi: AuthApiClient;
@@ -31,6 +33,7 @@ export interface AppDependencies {
   readonly catalogueApi: CatalogueApiClient;
   readonly progressApi: ProgressApiClient | null;
   readonly remindersApi: RemindersApiClient | null;
+  readonly achievementsApi: AchievementsApiClient | null;
   readonly session: SessionManager;
   readonly authorized: AuthorizedRequest;
   readonly navigator: AppNavigator;

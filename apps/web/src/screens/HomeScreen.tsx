@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProgressApi } from '@gym/contracts';
 
 import { useAppDependencies } from '../app/AppContext.js';
+import { BadgesPanel } from './BadgesPanel.js';
 import { DailyTargetPanel } from './DailyTargetPanel.js';
 import { RemindersPanel } from './RemindersPanel.js';
 
@@ -9,18 +10,24 @@ import { RemindersPanel } from './RemindersPanel.js';
  * Logged-in landing screen.
  *
  * Shows (in order): today's push-up progress against the active
- * daily target, the streak, the daily-target form, and the two
- * primary actions (log a workout, view history). The progress panels
- * only render when the progress API URL is configured; this is the
- * optional-URL contract documented on `Env.load`.
+ * daily target, the streak, the daily-target form, the reminders
+ * switches, the earned-badges list, and the two primary actions.
+ * Each panel only renders when its backing service URL is configured;
+ * this is the optional-URL contract documented on `Env.load`.
  *
  * On first render the screen fires one time-zone-sync write so the
  * server's stored IANA zone matches the browser. The write is
  * fire-and-forget: a failure never blocks the rest of the screen.
  */
 export function HomeScreen(): JSX.Element {
-  const { navigator, authorized, progressApi, remindersApi, resolveTimeZone } =
-    useAppDependencies();
+  const {
+    navigator,
+    authorized,
+    progressApi,
+    remindersApi,
+    achievementsApi,
+    resolveTimeZone,
+  } = useAppDependencies();
   const [progress, setProgress] = useState<ProgressApi.ProgressState | null>(null);
   const [today, setToday] = useState<ProgressApi.ProgressToday | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -87,10 +94,12 @@ export function HomeScreen(): JSX.Element {
     [refresh]
   );
 
+  const anyPanel = progressApi !== null || remindersApi !== null || achievementsApi !== null;
+
   return (
     <section aria-labelledby="home-title">
       <h1 id="home-title">Welcome back</h1>
-      {progressApi !== null || remindersApi !== null ? (
+      {anyPanel ? (
         <div className="progress-grid">
           {progressApi !== null && loading && progress === null ? (
             <p aria-live="polite">Loading your progress...</p>
@@ -110,6 +119,7 @@ export function HomeScreen(): JSX.Element {
             />
           ) : null}
           {remindersApi !== null ? <RemindersPanel client={remindersApi} /> : null}
+          {achievementsApi !== null ? <BadgesPanel client={achievementsApi} /> : null}
         </div>
       ) : null}
       <p>Pick what to do next.</p>

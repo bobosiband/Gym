@@ -57,3 +57,38 @@ export const listAchievementsResponseSchema = z
   .strict();
 
 export type ListAchievementsResponse = z.infer<typeof listAchievementsResponseSchema>;
+
+/**
+ * Kinds a `BadgeRule` can belong to. Clients use this to group
+ * badges and render a "next badge of this kind" tile.
+ */
+export const badgeKindSchema = z.enum(['workouts', 'totalReps', 'daysInARow', 'level']);
+export type BadgeKind = z.infer<typeof badgeKindSchema>;
+
+/**
+ * One catalogue entry exposed by `GET /achievements/catalogue`.
+ */
+export const badgeCatalogueEntrySchema = z
+  .object({
+    badgeId: z.string().min(1).max(64),
+    name: z.string().min(1).max(128),
+    description: z.string().min(1).max(500),
+    kind: badgeKindSchema,
+    threshold: z.number().int().min(1).max(100_000),
+  })
+  .strict();
+
+export type BadgeCatalogueEntry = z.infer<typeof badgeCatalogueEntrySchema>;
+
+/**
+ * Response body for `GET /achievements/catalogue`. Entries are
+ * ordered per-kind by threshold ascending so clients can render
+ * "next to earn" by scanning from the top.
+ */
+export const getBadgeCatalogueResponseSchema = z
+  .object({
+    badges: z.array(badgeCatalogueEntrySchema),
+  })
+  .strict();
+
+export type GetBadgeCatalogueResponse = z.infer<typeof getBadgeCatalogueResponseSchema>;

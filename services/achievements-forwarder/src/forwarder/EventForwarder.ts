@@ -1,5 +1,6 @@
 import type { ForwardableEvent } from './ForwardableEvent.js';
 import { FORWARDABLE_DETAIL_TYPES } from './ForwardableEvent.js';
+import type { TimeZoneLookup } from './TimeZoneLookup.js';
 
 /**
  * Minimal fetch interface the forwarder depends on. Mirrors the real
@@ -33,6 +34,7 @@ export interface EventForwarderOptions {
   readonly eventsUrl: string;
   readonly keyReader: InternalKeyReader;
   readonly httpFetch: ForwarderFetch;
+  readonly timeZoneLookup?: TimeZoneLookup;
   readonly requestTimeoutMs?: number;
 }
 
@@ -75,12 +77,14 @@ export class EventForwarder {
   private readonly eventsUrl: string;
   private readonly keyReader: InternalKeyReader;
   private readonly httpFetch: ForwarderFetch;
+  private readonly timeZoneLookup: TimeZoneLookup | null;
   private readonly requestTimeoutMs: number;
 
   public constructor(options: EventForwarderOptions) {
     this.eventsUrl = options.eventsUrl;
     this.keyReader = options.keyReader;
     this.httpFetch = options.httpFetch;
+    this.timeZoneLookup = options.timeZoneLookup ?? null;
     this.requestTimeoutMs = options.requestTimeoutMs ?? EventForwarder.DEFAULT_TIMEOUT_MS;
   }
 
@@ -98,7 +102,8 @@ export class EventForwarder {
       return;
     }
     const key = await this.keyReader.read();
-    const body = JSON.stringify({ detailType: event.detailType, detail: event.detail });
+    const detail = await this.decorateDetail(event);
+    const body = JSON.stringify({ detailType: event.detailType, detail });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
     let response: { status: number; statusText: string };
@@ -134,6 +139,38 @@ export class EventForwarder {
         })
       );
       throw new NonRetryableWorkerError(response.status, response.statusText);
+    }
+  }
+
+  /**
+   * For `workout.logged.v1`, call the progress service's internal
+   * route and tack the returned IANA zone onto the detail as a
+   * `timeZone` field. The on-bus schema stays unchanged; the Worker
+   * reads the extra attribute out of band and falls back to UTC if
+   * it is missing or invalid.
+   *
+   * A lookup failure returns the detail unmodified: the forwarder
+   * MUST pass the event along even if progress is unreachable.
+   */
+  private async decorateDetail(event: ForwardableEvent): Promise<unknown> {
+    if (event.detailType !== 'workout.logged.v1' || this.timeZoneLookup === null) {
+      return event.detail;
+    }
+    if (typeof event.detail !== 'object' || event.detail === null) {
+      return event.detail;
+    }
+    const userId = (event.detail as Record<string, unknown>)['userId'];
+    if (typeof userId !== 'string' || userId.length === 0) {
+      return event.detail;
+    }
+    try {
+      const zone = await this.timeZoneLookup.lookup(userId);
+      if (zone === null) {
+        return event.detail;
+      }
+      return { ...(event.detail as Record<string, unknown>), timeZone: zone };
+    } catch {
+      return event.detail;
     }
   }
 }

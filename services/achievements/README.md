@@ -13,26 +13,47 @@ Consistent with `services/catalogue` and `services/media`: free tier, no cold-st
 
 ## Endpoints
 
-| Method | Path          | Auth                  | Purpose                                                 |
-| ------ | ------------- | --------------------- | ------------------------------------------------------- |
-| GET    | /health       | none                  | Liveness probe.                                         |
-| GET    | /achievements | JWT (JWKS)            | Return the caller's unlocked badges, newest first.      |
-| POST   | /events       | X-Internal-Events-Key | EventBridge-shaped envelope. Dispatches to the service. |
+| Method | Path                    | Auth                  | Purpose                                                 |
+| ------ | ----------------------- | --------------------- | ------------------------------------------------------- |
+| GET    | /health                 | none                  | Liveness probe.                                         |
+| GET    | /achievements           | JWT (JWKS)            | Return the caller's unlocked badges, newest first.      |
+| GET    | /achievements/catalogue | none                  | Every badge with its kind and threshold.                |
+| POST   | /events                 | X-Internal-Events-Key | EventBridge-shaped envelope. Dispatches to the service. |
 
 Full schema: `docs/swagger/achievements.yaml`. Core class map: `docs/uml/achievements/class.puml`. Event ingestion flow: `docs/uml/achievements/sequence-event-ingest.puml`.
 
 ## Badge rules
 
-Starter set (open/closed; new badges are new files in `src/badges/`):
+Four rule classes do all the work. Each one is constructed with a threshold and a frozen metadata triple (`badgeId`, `name`, `description`). Adding a new badge of an existing kind is a new line in `src/badges/BadgeCatalogue.ts`; a new kind of badge is a new `BadgeRule` class alongside the existing four.
 
-| Badge              | Rule                                                   |
-| ------------------ | ------------------------------------------------------ |
-| `first-workout`    | First logged workout of any kind.                      |
-| `total-reps-100`   | 100 total reps across any combination of exercises.    |
-| `seven-day-streak` | Seven consecutive local dates with at least one event. |
-| `level-5`          | Hit level 5 (per the progress service's level curve).  |
+| Type          | Rule class                | At     | Name                          |
+| ------------- | ------------------------- | ------ | ----------------------------- |
+| Workouts      | `WorkoutsLoggedBadgeRule` | 1      | `first-workout` (existing)    |
+| Workouts      | `WorkoutsLoggedBadgeRule` | 10     | Double digits                 |
+| Workouts      | `WorkoutsLoggedBadgeRule` | 50     | Regular                       |
+| Workouts      | `WorkoutsLoggedBadgeRule` | 100    | Part of the furniture         |
+| Total reps    | `TotalRepsBadgeRule`      | 100    | `total-reps-100` (existing)   |
+| Total reps    | `TotalRepsBadgeRule`      | 500    | Warmed up                     |
+| Total reps    | `TotalRepsBadgeRule`      | 1 000  | Four figures                  |
+| Total reps    | `TotalRepsBadgeRule`      | 5 000  | Rep machine                   |
+| Total reps    | `TotalRepsBadgeRule`      | 10 000 | Ten thousand club             |
+| Days in a row | `DaysInARowBadgeRule`     | 7      | `seven-day-streak` (existing) |
+| Days in a row | `DaysInARowBadgeRule`     | 14     | Two weeks strong              |
+| Days in a row | `DaysInARowBadgeRule`     | 30     | Thirty straight               |
+| Days in a row | `DaysInARowBadgeRule`     | 60     | No days off                   |
+| Level         | `LevelReachedBadgeRule`   | 5      | `level-5` (existing)          |
+| Level         | `LevelReachedBadgeRule`   | 10     | Perfect ten                   |
+| Level         | `LevelReachedBadgeRule`   | 20     | Top shelf                     |
 
-Each rule carries its own frozen `name` and `description`; renaming the class never retroactively rewrites a user's history.
+The four existing badges keep their exact ids, names and descriptions so nobody loses a badge or earns one twice after this migration. `DefaultBadgeRegistryFactory.validate` fails at startup if two catalogue entries share an id, and `DaysInARowBadgeRule` fails at construction if a threshold exceeds the 60-day active-days window the service keeps.
+
+## Local date resolution
+
+`AchievementService.handleWorkoutLogged` accepts an optional `timeZone` the forwarder reads from the progress service and attaches to each `workout.logged.v1`. The on-bus event schema stays unchanged; the Worker uses the zone when it is present and valid, and falls back to UTC otherwise. A Sydney workout at 11:00 local on summer time therefore counts as the correct local date for days-in-a-row badges.
+
+## Backfill
+
+Badges only count events the service received since the forwarder started delivering them. Older `workout.logged.v1` events are not backfilled.
 
 ## Idempotency
 
