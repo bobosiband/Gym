@@ -18,6 +18,9 @@ export class Env {
   public readonly jwtAudience: string;
   public readonly catalogueApiUrl: string;
   public readonly loggingApiUrl: string;
+  public readonly progressApiUrl: string | null;
+  public readonly remindersApiUrl: string | null;
+  public readonly achievementsApiUrl: string | null;
 
   private constructor(input: {
     authApiUrl: string;
@@ -26,6 +29,9 @@ export class Env {
     jwtAudience: string;
     catalogueApiUrl: string;
     loggingApiUrl: string;
+    progressApiUrl: string | null;
+    remindersApiUrl: string | null;
+    achievementsApiUrl: string | null;
   }) {
     this.authApiUrl = input.authApiUrl;
     this.authJwksUrl = input.authJwksUrl;
@@ -33,6 +39,9 @@ export class Env {
     this.jwtAudience = input.jwtAudience;
     this.catalogueApiUrl = input.catalogueApiUrl;
     this.loggingApiUrl = input.loggingApiUrl;
+    this.progressApiUrl = input.progressApiUrl;
+    this.remindersApiUrl = input.remindersApiUrl;
+    this.achievementsApiUrl = input.achievementsApiUrl;
     Object.freeze(this);
   }
 
@@ -42,10 +51,17 @@ export class Env {
    * on URLs are trimmed so clients can concatenate paths without a
    * double slash.
    *
-   * @throws Error listing every missing variable.
+   * Optional URLs (`VITE_PROGRESS_API_URL`, `VITE_REMINDERS_API_URL`,
+   * `VITE_ACHIEVEMENTS_API_URL`) resolve to `null` when absent so the
+   * shell can hide the corresponding section without crashing on
+   * production bring-up. An old `Env.load` that required a missing
+   * variable would take down the live site; the optional-URL pattern
+   * is the designed-in guard for that.
+   *
+   * @throws Error listing every missing required variable.
    */
   public static load(source: Readonly<Record<string, string | undefined>>): Env {
-    const required: readonly EnvVariableName[] = [
+    const required: readonly RequiredEnvVariableName[] = [
       'VITE_AUTH_API_URL',
       'VITE_AUTH_JWKS_URL',
       'VITE_JWT_ISSUER',
@@ -67,6 +83,9 @@ export class Env {
       jwtAudience: (source['VITE_JWT_AUDIENCE'] as string).trim(),
       catalogueApiUrl: Env.trimTrailingSlash(source['VITE_CATALOGUE_API_URL'] as string),
       loggingApiUrl: Env.trimTrailingSlash(source['VITE_LOGGING_API_URL'] as string),
+      progressApiUrl: Env.optionalUrl(source['VITE_PROGRESS_API_URL']),
+      remindersApiUrl: Env.optionalUrl(source['VITE_REMINDERS_API_URL']),
+      achievementsApiUrl: Env.optionalUrl(source['VITE_ACHIEVEMENTS_API_URL']),
     });
   }
 
@@ -74,9 +93,20 @@ export class Env {
     const trimmed = input.trim();
     return trimmed.endsWith('/') ? trimmed.slice(0, -1) : trimmed;
   }
+
+  private static optionalUrl(value: string | undefined): string | null {
+    if (typeof value !== 'string') {
+      return null;
+    }
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
+    return Env.trimTrailingSlash(trimmed);
+  }
 }
 
-type EnvVariableName =
+type RequiredEnvVariableName =
   | 'VITE_AUTH_API_URL'
   | 'VITE_AUTH_JWKS_URL'
   | 'VITE_JWT_ISSUER'

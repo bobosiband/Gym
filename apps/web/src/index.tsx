@@ -5,6 +5,7 @@ import { AuthApiClient } from './api/AuthApiClient.js';
 import { CatalogueApiClient } from './api/CatalogueApiClient.js';
 import { FetchHttpClient } from './api/FetchHttpClient.js';
 import { LoggingApiClient } from './api/LoggingApiClient.js';
+import { ProgressApiClient } from './api/ProgressApiClient.js';
 import { App } from './app/App.js';
 import { AppContext } from './app/AppContext.js';
 import type { AppDependencies } from './app/AppDependencies.js';
@@ -29,6 +30,8 @@ function main(): void {
   const authApi = new AuthApiClient(http, env.authApiUrl);
   const loggingApi = new LoggingApiClient(http, env.loggingApiUrl);
   const catalogueApi = new CatalogueApiClient(http, env.catalogueApiUrl);
+  const progressApi =
+    env.progressApiUrl !== null ? new ProgressApiClient(http, env.progressApiUrl) : null;
   const tokenStore = new TokenStore(window.localStorage);
   const session = new SessionManager(tokenStore, authApi);
   const authorized = new AuthorizedRequest(session);
@@ -40,11 +43,13 @@ function main(): void {
     authApi,
     loggingApi,
     catalogueApi,
+    progressApi,
     session,
     authorized,
     navigator,
     newIdempotencyKey: () => idempotency.next(),
     exerciseCounters,
+    resolveTimeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 
   const rootElement = document.getElementById('root');

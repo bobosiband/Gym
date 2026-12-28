@@ -5,7 +5,7 @@ import { HttpError } from './HttpError.js';
  * subset of `RequestInit` the app actually uses.
  */
 export interface HttpRequestOptions {
-  readonly method: 'GET' | 'POST' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   readonly url: string;
   readonly body?: unknown;
   readonly bearerToken?: string;

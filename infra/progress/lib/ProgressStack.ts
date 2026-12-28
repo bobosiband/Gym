@@ -6,6 +6,9 @@ import {
   CorsHttpMethod,
   HttpApi,
   HttpMethod,
+  HttpRoute,
+  HttpRouteKey,
+  type CfnRoute,
   type CfnStage,
   type HttpStage,
 } from 'aws-cdk-lib/aws-apigatewayv2';
@@ -88,6 +91,18 @@ export class ProgressStack extends Stack {
       commonEnvironment,
       serviceRoot
     );
+    const getToday = this.buildLambda(
+      'GetTodayLambda',
+      'getTodayLambda',
+      commonEnvironment,
+      serviceRoot
+    );
+    const getInternalToday = this.buildLambda(
+      'GetInternalTodayLambda',
+      'getInternalTodayLambda',
+      commonEnvironment,
+      serviceRoot
+    );
     const workoutLoggedConsumer = this.buildLambda(
       'WorkoutLoggedConsumerLambda',
       'workoutLoggedConsumerLambda',
@@ -99,6 +114,8 @@ export class ProgressStack extends Stack {
     stateTable.grantReadWriteData(getProgress);
     stateTable.grantReadWriteData(setTimeZone);
     stateTable.grantReadWriteData(setDailyTarget);
+    stateTable.grantReadWriteData(getToday);
+    stateTable.grantReadWriteData(getInternalToday);
     stateTable.grantReadWriteData(workoutLoggedConsumer);
     processedEventTable.grantReadWriteData(workoutLoggedConsumer);
 
@@ -106,6 +123,7 @@ export class ProgressStack extends Stack {
       getProgress,
       setTimeZone,
       setDailyTarget,
+      getToday,
       workoutLoggedConsumer,
     ];
     for (const fn of ssmReaders) {
@@ -148,14 +166,36 @@ export class ProgressStack extends Stack {
       methods: [HttpMethod.POST, HttpMethod.OPTIONS],
       integration: integration(setDailyTarget, 'SetDailyTarget'),
     });
+    api.addRoutes({
+      path: '/progress/today',
+      methods: [HttpMethod.GET, HttpMethod.OPTIONS],
+      integration: integration(getToday, 'GetToday'),
+    });
+
+    const internalRoute = new HttpRoute(this, 'InternalGetTodayRoute', {
+      httpApi: api,
+      integration: integration(getInternalToday, 'GetInternalToday'),
+      routeKey: HttpRouteKey.with('/internal/progress/today/{userId}', HttpMethod.GET),
+    });
+    const cfnInternalRoute = internalRoute.node.defaultChild as CfnRoute;
+    cfnInternalRoute.authorizationType = 'AWS_IAM';
 
     this.applyStageThrottling(api.defaultStage as HttpStage);
 
     new CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
+    new CfnOutput(this, 'ApiId', { value: api.apiId });
     new CfnOutput(this, 'StateTableName', { value: stateTable.tableName });
     new CfnOutput(this, 'ProcessedEventTableName', { value: processedEventTable.tableName });
 
     this.publishApiUrlToSsm(api.apiEndpoint);
+    this.publishApiIdToSsm(api.apiId);
+  }
+
+  private publishApiIdToSsm(apiId: string): void {
+    new StringParameter(this, 'ApiIdParam', {
+      parameterName: `${ProgressStack.SSM_PARAM_PREFIX}internal/api-id`,
+      stringValue: apiId,
+    });
   }
 
   private buildStateTable(): Table {
