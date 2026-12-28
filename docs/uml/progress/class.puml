@@ -9,6 +9,8 @@ package "services/progress/src" {
     class GetProgressHandler
     class SetTimeZoneHandler
     class SetDailyTargetHandler
+    class GetTodayHandler
+    class GetInternalTodayHandler
     class WorkoutLoggedConsumer
     class HandlerBase <<utility>>
   }
@@ -16,6 +18,7 @@ package "services/progress/src" {
   package "progress" {
     class ProgressService {
       + getProgress(userId): Promise<ProgressState>
+      + getToday(userId): Promise<ProgressToday>
       + setTimeZone(userId, zone): Promise<ProgressState>
       + setDailyTarget(userId, request): Promise<ProgressState>
       + grantFreezes(userId, amount): Promise<ProgressState>
@@ -89,6 +92,9 @@ SetTimeZoneHandler --> ProgressService
 SetTimeZoneHandler --> JwtVerifier
 SetDailyTargetHandler --> ProgressService
 SetDailyTargetHandler --> JwtVerifier
+GetTodayHandler --> ProgressService
+GetTodayHandler --> JwtVerifier
+GetInternalTodayHandler --> ProgressService
 WorkoutLoggedConsumer --> ProgressService
 
 ProgressService --> ProgressRepository

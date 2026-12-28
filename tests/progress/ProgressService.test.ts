@@ -190,3 +190,95 @@ describe('ProgressService.grantFreezes', () => {
     expect(state.freezeBalance).toBe(2);
   });
 });
+
+describe('ProgressService.getToday', () => {
+  it('returns null target fields for a fresh user with no target set', async () => {
+    const { service } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    const today = await service.getToday('u1');
+    expect(today.repsPerDay).toBeNull();
+    expect(today.remainingToday).toBeNull();
+    expect(today.repsToday).toBe(0);
+    expect(today.countedToday).toBe(false);
+    expect(today.localDate).toBe('2026-11-02');
+    expect(today.effectiveStreakDays).toBe(0);
+    expect(today.freezeBalance).toBe(0);
+  });
+
+  it('reports reps toward the active target and remaining reps for today', async () => {
+    const { service } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await service.setDailyTarget('u1', { repsPerDay: 100, durationDays: 30 });
+    await service.handleWorkoutLogged({
+      eventId: 'ev-1',
+      userId: 'u1',
+      workoutId: '00000000-0000-4000-8000-000000000001',
+      loggedAt: '2026-11-01T13:30:00',
+      exerciseId: 'pushup',
+      kind: 'pushup',
+      reps: 60,
+    });
+    const today = await service.getToday('u1');
+    expect(today.repsToday).toBe(60);
+    expect(today.repsPerDay).toBe(100);
+    expect(today.remainingToday).toBe(40);
+    expect(today.countedToday).toBe(false);
+  });
+
+  it('clamps remainingToday to 0 when the user overshoots the target', async () => {
+    const { service } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await service.setDailyTarget('u1', { repsPerDay: 50, durationDays: 10 });
+    await service.handleWorkoutLogged({
+      eventId: 'ev-1',
+      userId: 'u1',
+      workoutId: '00000000-0000-4000-8000-000000000001',
+      loggedAt: '2026-11-01T13:30:00',
+      exerciseId: 'pushup',
+      kind: 'pushup',
+      reps: 80,
+    });
+    const today = await service.getToday('u1');
+    expect(today.remainingToday).toBe(0);
+    expect(today.countedToday).toBe(true);
+  });
+
+  it('returns null target fields when the active target has ended', async () => {
+    const { service, clock } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await service.setDailyTarget('u1', { repsPerDay: 50, durationDays: 3 });
+    clock.current = '2026-11-09T22:00:00';
+    const today = await service.getToday('u1');
+    expect(today.repsPerDay).toBeNull();
+    expect(today.remainingToday).toBeNull();
+  });
+
+  it('reports countedToday for a non-target activity even without a target', async () => {
+    const { service } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await service.handleWorkoutLogged({
+      eventId: 'ev-1',
+      userId: 'u1',
+      workoutId: '00000000-0000-4000-8000-000000000001',
+      loggedAt: '2026-11-01T13:30:00',
+      exerciseId: 'bench-press',
+      kind: 'set',
+      reps: 8,
+      weightKg: 60,
+    });
+    const today = await service.getToday('u1');
+    expect(today.repsToday).toBe(0);
+    expect(today.countedToday).toBe(true);
+    expect(today.effectiveStreakDays).toBe(1);
+  });
+
+  it('uses the user time zone when deciding the local date', async () => {
+    const { service, clock } = buildProgressService({ now: '2026-11-01T13:30:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    const today = await service.getToday('u1');
+    expect(today.localDate).toBe('2026-11-02');
+    clock.current = '2026-11-01T12:30:00';
+    const todayUtc = await service.getToday('u1');
+    expect(todayUtc.localDate).toBe('2026-11-01');
+  });
+});

@@ -9,6 +9,9 @@ package "apps/web/src" {
       + authApiUrl: string
       + loggingApiUrl: string
       + catalogueApiUrl: string
+      + progressApiUrl: string | null
+      + remindersApiUrl: string | null
+      + achievementsApiUrl: string | null
       + {static} load(source): Env
     }
   }
@@ -43,6 +46,12 @@ package "apps/web/src" {
     }
     class CatalogueApiClient {
       + listExercises(options): Promise<ExerciseListResponse>
+    }
+    class ProgressApiClient {
+      + getProgress(accessToken): Promise<GetProgressResponse>
+      + getToday(accessToken): Promise<GetProgressTodayResponse>
+      + setTimeZone(accessToken, zone): Promise<SetTimeZoneResponse>
+      + setDailyTarget(accessToken, request): Promise<SetDailyTargetResponse>
     }
   }
 
@@ -92,6 +101,7 @@ package "apps/web/src" {
     class ForgotPasswordScreen <<React>>
     class ResetPasswordScreen <<React>>
     class HomeScreen <<React>>
+    class DailyTargetPanel <<React>>
     class LogWorkoutScreen <<React>>
     class HistoryScreen <<React>>
     class NotFoundScreen <<React>>
@@ -164,6 +174,7 @@ package "apps/web/src" {
 AuthApiClient --> FetchHttpClient
 LoggingApiClient --> FetchHttpClient
 CatalogueApiClient --> FetchHttpClient
+ProgressApiClient --> FetchHttpClient
 
 TokenStore ..> KeyValueStorage
 SessionManager --> TokenStore
@@ -189,6 +200,11 @@ LogWorkoutScreen --> ExerciseCounter
 LogWorkoutScreen --> ExerciseCounterRegistry
 HistoryScreen ..> AuthorizedRequest
 HistoryScreen ..> LoggingApiClient
+HomeScreen ..> AuthorizedRequest
+HomeScreen ..> ProgressApiClient
+HomeScreen --> DailyTargetPanel
+DailyTargetPanel ..> AuthorizedRequest
+DailyTargetPanel ..> ProgressApiClient
 
 ExerciseCounter --> ExerciseCounterRegistry
 ExerciseCounterRegistry --> ExerciseCounterComponent

@@ -84,6 +84,76 @@ export class ProgressService {
   }
 
   /**
+   * Return the user's today-slice: local date, reps logged today,
+   * current target repsPerDay, remaining reps for today, and the
+   * streak/freeze figures relevant to a reminder. Used by both the
+   * public `GET /progress/today` handler and the internal IAM-auth
+   * route that the reminders and achievements-forwarder Lambdas
+   * call. `repsPerDay` and `remainingToday` are `null` when no target
+   * is active today (either because none was ever set, or the
+   * active target has run past its duration).
+   */
+  public async getToday(userId: string): Promise<ProgressApi.ProgressToday> {
+    const stored = await this.ensureState(userId);
+    const todayLocalDate = LocalDate.fromIsoUtc(this.deps.clock.nowIso(), stored.timeZone);
+    const summary = await this.deps.progress.getDailySummary(stored.userId, todayLocalDate);
+    const repsToday = summary?.targetReps ?? 0;
+    const countedToday = summary !== null ? summary.targetHit || summary.activityCount > 0 : false;
+    const effectiveStreakDays = StreakRules.effectiveStreak({
+      todayLocalDate,
+      lastActiveLocalDate: stored.lastActiveLocalDate,
+      streakDays: stored.streakDays,
+      freezeBalance: stored.freezeBalance,
+    });
+    const activeTarget = ProgressService.activeTargetFor(stored.dailyTarget, todayLocalDate);
+    const repsPerDay = activeTarget !== null ? activeTarget.repsPerDay : null;
+    const remainingToday =
+      activeTarget !== null ? Math.max(0, activeTarget.repsPerDay - repsToday) : null;
+    return {
+      userId: stored.userId,
+      timeZone: stored.timeZone,
+      localDate: todayLocalDate,
+      repsToday,
+      repsPerDay,
+      remainingToday,
+      countedToday,
+      effectiveStreakDays,
+      freezeBalance: stored.freezeBalance,
+      lastActiveLocalDate: stored.lastActiveLocalDate,
+    };
+  }
+
+  /**
+   * Return the stored target if (and only if) `todayLocalDate` is
+   * inside the target's `[startLocalDate, startLocalDate +
+   * durationDays)` half-open window. A target whose duration has run
+   * out returns `null` here so today's figures correctly report "no
+   * active target" even before the persisted record is replaced.
+   */
+  private static activeTargetFor(
+    target: ProgressStateRecord['dailyTarget'],
+    todayLocalDate: string
+  ): ProgressStateRecord['dailyTarget'] {
+    if (target === null) {
+      return null;
+    }
+    const startMs = Date.parse(`${target.startLocalDate}T00:00:00Z`);
+    const todayMs = Date.parse(`${todayLocalDate}T00:00:00Z`);
+    if (Number.isNaN(startMs) || Number.isNaN(todayMs)) {
+      return null;
+    }
+    if (todayMs < startMs) {
+      return null;
+    }
+    const dayMs = 24 * 60 * 60 * 1000;
+    const dayIndex = Math.floor((todayMs - startMs) / dayMs);
+    if (dayIndex >= target.durationDays) {
+      return null;
+    }
+    return target;
+  }
+
+  /**
    * Update the user's time zone. The next event this user logs will
    * be resolved against the new zone.
    */

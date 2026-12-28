@@ -134,3 +134,57 @@ export type SetDailyTargetRequest = z.infer<typeof setDailyTargetRequestSchema>;
  */
 export const setDailyTargetResponseSchema = z.object({ progress: progressStateSchema }).strict();
 export type SetDailyTargetResponse = z.infer<typeof setDailyTargetResponseSchema>;
+
+/**
+ * Today's progress snapshot returned by `GET /progress/today` and
+ * the internal `GET /internal/progress/today/{userId}` route.
+ *
+ * All fields are resolved against the user's stored IANA time zone:
+ *
+ *  - `localDate` is today's date in that zone.
+ *  - `repsToday` is the cumulative reps the day's target exercise has
+ *    received so far on `localDate` (counts reps beyond the target).
+ *  - `repsPerDay` is the user's current target (or `null` when no
+ *    target is active today, including when a prior target has
+ *    ended).
+ *  - `remainingToday` is `max(0, repsPerDay - repsToday)` when a
+ *    target is active today, or `null` otherwise. Never the
+ *    target's lifetime remainder: that is `dailyTarget.remainingReps`
+ *    in `GET /progress`.
+ *  - `countedToday` is true when today's activity has already
+ *    extended the streak (target met, or a non-target activity
+ *    occurred).
+ *  - `freezeBalance` is the stored freeze count; `effectiveStreakDays`
+ *    is the streak evaluated against today's date.
+ *  - `lastActiveLocalDate` is the last local date on which the user
+ *    counted toward the streak (null for brand-new users).
+ */
+export const progressTodaySchema = z
+  .object({
+    userId: z.string().min(1).max(128),
+    timeZone: timeZoneSchema,
+    localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    repsToday: z.number().int().min(0),
+    repsPerDay: z.number().int().min(1).max(10_000).nullable(),
+    remainingToday: z.number().int().min(0).nullable(),
+    countedToday: z.boolean(),
+    effectiveStreakDays: z.number().int().min(0),
+    freezeBalance: z.number().int().min(0),
+    lastActiveLocalDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+  })
+  .strict();
+
+export type ProgressToday = z.infer<typeof progressTodaySchema>;
+
+/**
+ * Response body for `GET /progress/today` and
+ * `GET /internal/progress/today/{userId}`. Both routes share the
+ * same service method and response shape; the internal route is
+ * gated by API Gateway IAM auth and callable only by the reminders
+ * and achievements-forwarder Lambdas.
+ */
+export const getProgressTodayResponseSchema = z.object({ today: progressTodaySchema }).strict();
+export type GetProgressTodayResponse = z.infer<typeof getProgressTodayResponseSchema>;

@@ -308,3 +308,104 @@ button[disabled] {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+
+.progress-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  margin: 0.75rem 0 1rem;
+}
+
+.progress-card {
+  background: var(--card);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+}
+
+.progress-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+
+.progress-card-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.progress-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.progress-stats > div {
+  margin: 0;
+}
+
+.progress-stats dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+.progress-stats dd {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 0;
+  color: var(--fg);
+}
+
+.progress-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.progress-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.progress-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.progress-form input {
+  padding: 0.4rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+}
+
+.progress-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.progress-confirm {
+  background: rgba(15, 23, 42, 0.05);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--fg);
+  border-color: rgba(0, 0, 0, 0.3);
+}

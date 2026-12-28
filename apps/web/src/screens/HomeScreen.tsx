@@ -1,17 +1,29 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ProgressApi } from '@gym/contracts';
 
 import { useAppDependencies } from '../app/AppContext.js';
+import { DailyTargetPanel } from './DailyTargetPanel.js';
 
 /**
- * Logged-in landing screen. Points the user at the two things the
- * PWA shell can do today: log a workout and review history. The
- * push-up counter lives in `apps/pushup-counter`; from the shell's
- * perspective it is reached via the same log-workout flow and the
- * component is embedded by that screen when the user picks the
- * push-up kind.
+ * Logged-in landing screen.
+ *
+ * Shows (in order): today's push-up progress against the active
+ * daily target, the streak, the daily-target form, and the two
+ * primary actions (log a workout, view history). The progress panels
+ * only render when the progress API URL is configured; this is the
+ * optional-URL contract documented on `Env.load`.
+ *
+ * On first render the screen fires one time-zone-sync write so the
+ * server's stored IANA zone matches the browser. The write is
+ * fire-and-forget: a failure never blocks the rest of the screen.
  */
 export function HomeScreen(): JSX.Element {
-  const { navigator } = useAppDependencies();
+  const { navigator, authorized, progressApi, resolveTimeZone } = useAppDependencies();
+  const [progress, setProgress] = useState<ProgressApi.ProgressState | null>(null);
+  const [today, setToday] = useState<ProgressApi.ProgressToday | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(progressApi !== null);
+  const timeZoneSyncedRef = useRef<boolean>(false);
 
   const go = useCallback(
     (path: string) => () => {
@@ -20,9 +32,81 @@ export function HomeScreen(): JSX.Element {
     [navigator]
   );
 
+  const refresh = useCallback(async () => {
+    if (progressApi === null) {
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [state, todayResponse] = await Promise.all([
+        authorized.run((accessToken) => progressApi.getProgress(accessToken)),
+        authorized.run((accessToken) => progressApi.getToday(accessToken)),
+      ]);
+      setProgress(state.progress);
+      setToday(todayResponse.today);
+    } catch {
+      setLoadError('Could not load your progress. Pull to retry.');
+    } finally {
+      setLoading(false);
+    }
+  }, [authorized, progressApi]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (progressApi === null || progress === null || timeZoneSyncedRef.current) {
+      return;
+    }
+    const browserZone = resolveTimeZone();
+    if (browserZone.length === 0 || browserZone === progress.timeZone) {
+      timeZoneSyncedRef.current = true;
+      return;
+    }
+    timeZoneSyncedRef.current = true;
+    void authorized
+      .run((accessToken) => progressApi.setTimeZone(accessToken, browserZone))
+      .then((response) => {
+        setProgress(response.progress);
+      })
+      .catch(() => {
+        // Time-zone sync is best-effort. A failure must not block the
+        // rest of the home screen, so swallow silently.
+      });
+  }, [authorized, progress, progressApi, resolveTimeZone]);
+
+  const onTargetUpdated = useCallback(
+    (next: ProgressApi.ProgressState) => {
+      setProgress(next);
+      void refresh();
+    },
+    [refresh]
+  );
+
   return (
     <section aria-labelledby="home-title">
       <h1 id="home-title">Welcome back</h1>
+      {progressApi !== null ? (
+        <div className="progress-grid">
+          {loading && progress === null ? <p aria-live="polite">Loading your progress...</p> : null}
+          {loadError !== null ? (
+            <p role="alert" className="form-error">
+              {loadError}
+            </p>
+          ) : null}
+          {progress !== null ? <StreakPanel progress={progress} today={today} /> : null}
+          {progress !== null && progressApi !== null ? (
+            <DailyTargetPanel
+              today={today}
+              progress={progress}
+              client={progressApi}
+              onUpdated={onTargetUpdated}
+            />
+          ) : null}
+        </div>
+      ) : null}
       <p>Pick what to do next.</p>
       <div className="home-actions">
         <button type="button" onClick={go('/log-workout')}>
@@ -32,6 +116,40 @@ export function HomeScreen(): JSX.Element {
           View history
         </button>
       </div>
+    </section>
+  );
+}
+
+interface StreakPanelProps {
+  readonly progress: ProgressApi.ProgressState;
+  readonly today: ProgressApi.ProgressToday | null;
+}
+
+function StreakPanel(props: StreakPanelProps): JSX.Element {
+  const effectiveStreak = props.today?.effectiveStreakDays ?? props.progress.effectiveStreakDays;
+  const freezeBalance = props.progress.freezeBalance;
+  return (
+    <section className="progress-card" aria-labelledby="streak-title">
+      <header className="progress-card-header">
+        <h2 id="streak-title">Streak</h2>
+      </header>
+      <dl className="progress-stats">
+        <div>
+          <dt>Current</dt>
+          <dd>
+            {effectiveStreak}
+            {effectiveStreak === 1 ? ' day' : ' days'}
+          </dd>
+        </div>
+        <div>
+          <dt>Freezes</dt>
+          <dd>{freezeBalance}</dd>
+        </div>
+        <div>
+          <dt>Level</dt>
+          <dd>{props.progress.level}</dd>
+        </div>
+      </dl>
     </section>
   );
 }

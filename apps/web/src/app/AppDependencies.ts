@@ -1,24 +1,38 @@
 import type { AuthApiClient } from '../api/AuthApiClient.js';
 import type { CatalogueApiClient } from '../api/CatalogueApiClient.js';
 import type { LoggingApiClient } from '../api/LoggingApiClient.js';
+import type { ProgressApiClient } from '../api/ProgressApiClient.js';
 import type { AuthorizedRequest } from '../auth/AuthorizedRequest.js';
 import type { SessionManager } from '../auth/SessionManager.js';
 import type { ExerciseCounterRegistry } from '../counters/ExerciseCounterRegistry.js';
 import type { Navigator as AppNavigator } from '../routing/Navigator.js';
 
 /**
+ * Resolver for the browser's current IANA time zone. Extracted so
+ * screens can inject a deterministic stub in tests without going
+ * through `Intl`.
+ */
+export type TimeZoneResolver = () => string;
+
+/**
  * Dependency bundle passed down through React context so that
  * screens receive their collaborators by injection rather than by
  * importing singletons. Tests build this record directly with
  * in-memory fakes.
+ *
+ * `progressApi` is `null` when `VITE_PROGRESS_API_URL` is not
+ * configured. Screens that read progress state must hide their
+ * section cleanly in that case; see {@link Env.load} for the policy.
  */
 export interface AppDependencies {
   readonly authApi: AuthApiClient;
   readonly loggingApi: LoggingApiClient;
   readonly catalogueApi: CatalogueApiClient;
+  readonly progressApi: ProgressApiClient | null;
   readonly session: SessionManager;
   readonly authorized: AuthorizedRequest;
   readonly navigator: AppNavigator;
   readonly newIdempotencyKey: () => string;
   readonly exerciseCounters: ExerciseCounterRegistry;
+  readonly resolveTimeZone: TimeZoneResolver;
 }
