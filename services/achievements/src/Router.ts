@@ -60,6 +60,10 @@ export class Router {
       if (method !== 'GET') return ApiErrors.methodNotAllowed();
       return this.handlers.handleListAchievements(request);
     }
+    if (url.pathname === '/achievements/catalogue') {
+      if (method !== 'GET') return ApiErrors.methodNotAllowed();
+      return this.handlers.handleGetCatalogue();
+    }
     if (url.pathname === '/events') {
       if (method !== 'POST') return ApiErrors.methodNotAllowed();
       return this.handlers.handleEventWebhook(request);

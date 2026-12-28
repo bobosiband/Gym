@@ -1,5 +1,67 @@
 # Overnight report: 2026-12-28
 
+## Session summary (2026-12-28)
+
+### What is live
+
+- **GymProgressStack** (deployed to `074412166662 / ap-southeast-2`) now exposes `GET /progress/today` (public, JWT) and `GET /internal/progress/today/{userId}` (IAM) alongside the three existing routes. Both share `ProgressService.getToday`. API URL: `https://cne6xzs2nk.execute-api.ap-southeast-2.amazonaws.com`. `ApiId` published to SSM as `/gym/progress/internal/api-id` so sibling stacks can grant `execute-api:Invoke` on the internal route only.
+- **GymAchievementsForwarderStack** (redeployed) now reads the user's time zone from the progress service's internal route (SigV4 via `HttpTimeZoneLookup` with `NodeSha256`) and attaches it as an out-of-band `timeZone` field on every `workout.logged.v1` forwarded to the Worker. A lookup failure never stops the event being forwarded.
+- **gym-achievements Worker** (Cloudflare, redeployed): new `GET /achievements/catalogue` route lists every badge with its kind and threshold. `handleWorkoutLogged` consumes the optional `timeZone` and resolves the local date in that zone; falls back to UTC on missing or invalid. Twelve new badges land on top of the four existing ones, all driven by four generic `BadgeRule` classes (`WorkoutsLoggedBadgeRule`, `TotalRepsBadgeRule`, `DaysInARowBadgeRule`, `LevelReachedBadgeRule`) and the single `BadgeCatalogue` list.
+- **GymRemindersStack** (new, deployed): `https://gozpk47qg3.execute-api.ap-southeast-2.amazonaws.com`. Six Lambdas (health, getSettings, putSettings, unsubscribe, countdown, scheduler), one DynamoDB table with the `byDueBucket` GSI, one `rate(15 minutes)` EventBridge rule. Scheduler verified green at 11:27 UTC (processed 0 users, zero errors). Countdown GIF verified live: two fetches 7 s apart produced different bytes (confirming the clock ticks); HTTP 200, `content-type: image/gif`, 26 KB.
+- **apps/web** (not deployed yet by me; Vercel builds will fire when PR #45 merges): the home screen renders optional streak, daily-target, reminders and badges panels. `vite.config.ts` commits the three new public URLs as `define` fallbacks so a Vercel deploy without the new env vars still finds the services.
+
+### What the owner needs to do
+
+1. Merge PR #45 (`bongani/badge-types`) once CI passes. That merge triggers Vercel's own Git integration which deploys `apps/web` with the three new panels wired to the deployed services.
+2. (Optional) Add `VITE_PROGRESS_API_URL`, `VITE_REMINDERS_API_URL`, `VITE_ACHIEVEMENTS_API_URL` to the Vercel project's env vars so the committed `vite.config.ts` fallbacks can be removed in a follow-up.
+
+### Smoketests confirmed
+
+- **Badges end to end** (after Worker + forwarder redeploy). Sent two identical `workout.logged.v1` events with the same `eventId` for `gym-badges-redeploy-1798456990`, 15 s apart. D1 `user_achievements` ended with exactly one row (`first-workout`); the Worker dedupes on `eventId`. Both test users (`gym-badges-redeploy-1798420446`, `gym-badges-redeploy-1798456900`, `gym-badges-redeploy-1798456990`) and their event rows deleted from both D1 and DynamoDB after verification. No existing user's badges were touched.
+- **Reminder emails**. Three test emails sent to `z5684226@ad.unsw.edu.au` (owner's git `user.email`) by invoking the scheduler Lambda with a `testSend` payload (one each for `morning`, `midday`, `lastCall`). Each returned `{"testSend":"sent"}`. The test payload is accepted only on direct `aws lambda invoke`; no public route exposes it.
+- **Countdown GIF**. Signed a token locally with the SSM signing key (`/gym/reminders/internal/signing-key`) and fetched the GIF twice through API Gateway, 7 s apart. First fetch 26 829 bytes, second 26 885 bytes, different sha256; HTTP 200 with `content-type: image/gif` and the required `no-store, no-cache, must-revalidate` headers.
+- **15-minute scheduler**. EventBridge rule fired the scheduler at 11:27 and 11:30 UTC. Both runs green (`processed: 0, outcomes: all zeros`). No real user was emailed because the state table has no live rows.
+- **CI status**. PR #43 (web-progress) and PR #44 (reminders) merged green. PR #45 (badge-types) has the deploy fixes and is still in flight.
+
+### Decisions I made on my own
+
+- Folded Part 4 (reminder emails) into Part 3's PR (`bongani/reminders`). The three email templates, the shared `EmailStyle` tokens, the per-slot copy rotation, and the countdown GIF live in `services/reminders` and share the same Lambdas and tests; splitting them would have doubled the review surface for the same code.
+- Dropped `@aws-crypto/sha256-js` in favour of a tiny `NodeSha256` wrapper over `node:crypto`. The crypto-js dependency pulled in a browser-shim buffer whose dynamic require fails under Lambda ESM at cold start. The tests confirm the same SigV4 signature output either way.
+- Shared smtp read permission across every reminders Lambda instead of narrowing it to the three that actually send. The `SsmConfigLoader` batches every parameter into one `GetParameters` call per cold start; the simpler shape is less error-prone than splitting the loader per-Lambda. Secrets are read-only and never serialised.
+- Committed three default URLs (`cne6xzs2nk...`, `gozpk47qg3...`, `gym-achievements.bobosibanda35.workers.dev`) in `apps/web/vite.config.ts` so the Vercel build without env overrides still wires the panels. The brief authorises this explicitly for public addresses.
+- Added an owner-only `testSend` payload to the scheduler Lambda for the reminder test emails. The brief disallowed a public test route, so the path is reachable only via `aws lambda invoke` (which already requires `lambda:InvokeFunction`). No HTTP route exposes it.
+
+### What I did not do, and why
+
+- **Did not deploy apps/web.** Vercel CLI was logged out (`vercel whoami` returned the OAuth device code, same as 2026-12-27). Vercel's GitHub integration deploys on push to `main`; PRs #42, #43 and #44 all show Vercel preview deploys passing, so the merge of #45 will cover `apps/web`.
+- **Did not rotate the achievements `INTERNAL_EVENTS_KEY`.** The brief explicitly forbade rotating existing secrets. The SSM SecureString `/gym/achievements/internal-events-key` was created once from the value already in `services/achievements/.env` and never printed.
+- **Did not touch other services.** The achievements forwarder Lambda stack was modified (new env var, new IAM policy on the progress internal route), which is inside scope: the brief named `GymAchievementsForwarderStack` as one of the five deployable stacks.
+- **Did not change the `workout.logged.v1` schema.** `timeZone` is attached by the forwarder out-of-band and read via a safe Zod parse in the Worker, falling back to UTC when missing. The on-bus schema is unchanged.
+- **Did not pursue the pre-existing `services/logging` typecheck regression** (`Cannot find module '@gym/exercise-core'`). It is on main from before this session and unrelated to the overnight brief.
+
+### Code additions
+
+- `packages/contracts/src/api/progress.ts`: `ProgressToday`, `GetProgressTodayResponse`.
+- `packages/contracts/src/api/reminders.ts`: new file.
+- `packages/contracts/src/api/achievements.ts`: `BadgeKind`, `BadgeCatalogueEntry`, `GetBadgeCatalogueResponse`.
+- `services/progress`: `GetTodayHandler`, `GetInternalTodayHandler`, `getToday` service method, two new Lambdas.
+- `services/reminders`: full new service including `SlotScheduler`, `SignedTokens`, `EmailTemplate`, `CountdownRenderer`, `GifEncoder`, four channels/ports, six Lambdas.
+- `services/achievements`: four rule classes + `BadgeCatalogue` + startup validation, `handleGetCatalogue` handler, `timeZone` on `handleWorkoutLogged`.
+- `services/achievements-forwarder`: `TimeZoneLookup` port, `HttpTimeZoneLookup`, `NodeSha256`, decorate-detail path in `EventForwarder`.
+- `apps/web`: `ProgressApiClient`, `RemindersApiClient`, `AchievementsApiClient`, `DailyTargetPanel`, `RemindersPanel`, `BadgesPanel`, time-zone sync on home.
+- `infra/progress`, `infra/reminders`, `infra/achievements-forwarder`: new routes, new IAM, new table + GSI, new EventBridge rule.
+
+### Test results
+
+`pnpm test` across every workspace: **696 pass, 0 fail**. New test files land in the five parts, plus one regression check in `tests/web/Env.test.ts` that confirms the shell still loads with every optional URL missing.
+
+`pnpm lint`, `pnpm uml:check`, `pnpm style:check` all clean.
+
+### Free-tier notes
+
+- No paid resource used. The only new recurring cost surface is the reminders scheduler: one Lambda invocation every 15 minutes = 2 880 invocations/month, well under the 1 M free-tier allowance. DynamoDB is on-demand with the table empty today.
+- SMTP sends draw from the same Gmail 500/day budget as the auth service's verification mails. The reminders service's named daily cap is 200 per UTC date with last-call priority.
+
 ## 2026-12-28 Part 1: badges turned on
 
 - `/gym/achievements/internal-events-key` created as SSM SecureString in `ap-southeast-2` from the value in `services/achievements/.env` (not overwritten; `aws ssm get-parameter` returned `ParameterNotFound` first).

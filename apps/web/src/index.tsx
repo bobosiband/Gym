@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { AchievementsApiClient } from './api/AchievementsApiClient.js';
 import { AuthApiClient } from './api/AuthApiClient.js';
 import { CatalogueApiClient } from './api/CatalogueApiClient.js';
 import { FetchHttpClient } from './api/FetchHttpClient.js';
@@ -35,6 +36,10 @@ function main(): void {
     env.progressApiUrl !== null ? new ProgressApiClient(http, env.progressApiUrl) : null;
   const remindersApi =
     env.remindersApiUrl !== null ? new RemindersApiClient(http, env.remindersApiUrl) : null;
+  const achievementsApi =
+    env.achievementsApiUrl !== null
+      ? new AchievementsApiClient(http, env.achievementsApiUrl)
+      : null;
   const tokenStore = new TokenStore(window.localStorage);
   const session = new SessionManager(tokenStore, authApi);
   const authorized = new AuthorizedRequest(session);
@@ -48,6 +53,7 @@ function main(): void {
     catalogueApi,
     progressApi,
     remindersApi,
+    achievementsApi,
     session,
     authorized,
     navigator,

@@ -98,6 +98,27 @@ describe('AchievementsWorker /achievements', () => {
   });
 });
 
+describe('AchievementsWorker /achievements/catalogue', () => {
+  it('returns every catalogue entry without requiring a token', async () => {
+    const res = await SELF.fetch(`${BASE_URL}/achievements/catalogue`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { badges: Array<{ badgeId: string }> };
+    const ids = body.badges.map((b) => b.badgeId);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'first-workout',
+        'workouts-10',
+        'total-reps-100',
+        'total-reps-10000',
+        'seven-day-streak',
+        'days-in-a-row-60',
+        'level-5',
+        'level-20',
+      ])
+    );
+  });
+});
+
 describe('AchievementsWorker routing', () => {
   it('returns 404 for unknown routes', async () => {
     const res = await SELF.fetch(`${BASE_URL}/nope`);

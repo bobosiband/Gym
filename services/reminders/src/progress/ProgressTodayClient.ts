@@ -3,7 +3,8 @@ import { getProgressTodayResponseSchema } from '@gym/contracts/api/progress';
 import type { AwsCredentialIdentityProvider } from '@smithy/types';
 import { HttpRequest } from '@smithy/protocol-http';
 import { SignatureV4 } from '@smithy/signature-v4';
-import { Sha256 } from '@aws-crypto/sha256-js';
+
+import { NodeSha256 } from './NodeSha256.js';
 
 /**
  * Port for the "give me this user's today-slice" call. Implementation
@@ -61,7 +62,7 @@ export class HttpProgressTodayClient implements ProgressTodayPort {
       service: 'execute-api',
       region: this.region,
       credentials: this.credentials,
-      sha256: Sha256,
+      sha256: NodeSha256,
     });
     const signed = await signer.sign(request);
     const init: RequestInit = {

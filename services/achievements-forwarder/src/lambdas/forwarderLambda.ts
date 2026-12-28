@@ -1,7 +1,9 @@
 import type { EventBridgeEvent } from 'aws-lambda';
 import { SSMClient } from '@aws-sdk/client-ssm';
+import { defaultProvider } from '@aws-sdk/credential-provider-node';
 
 import { EventForwarder, NonRetryableWorkerError } from '../forwarder/EventForwarder.js';
+import { HttpTimeZoneLookup, type LookupFetch } from '../forwarder/HttpTimeZoneLookup.js';
 import { SsmInternalKeyReader } from '../forwarder/SsmInternalKeyReader.js';
 
 type ForwarderDetailType = 'workout.logged.v1' | 'progress.level_up.v1';
@@ -43,8 +45,8 @@ function getForwarder(): EventForwarder {
   }
   const url = requireEnv('ACHIEVEMENTS_EVENTS_URL');
   const parameterName = requireEnv('INTERNAL_EVENTS_KEY_SSM_PARAM');
-  const region = process.env['AWS_REGION'];
-  const client = new SSMClient(region !== undefined ? { region } : {});
+  const region = process.env['AWS_REGION'] ?? 'ap-southeast-2';
+  const client = new SSMClient({ region });
   const keyReader = new SsmInternalKeyReader(client, parameterName);
   const httpFetch = async (
     input: string,
@@ -53,9 +55,40 @@ function getForwarder(): EventForwarder {
     const response = await fetch(input, init);
     return { status: response.status, statusText: response.statusText };
   };
-  cachedForwarder = new EventForwarder({ eventsUrl: url, keyReader, httpFetch });
+  const progressApiUrl = process.env['PROGRESS_INTERNAL_API_URL'];
+  const timeZoneLookup = buildTimeZoneLookup(progressApiUrl, region);
+  cachedForwarder = new EventForwarder({
+    eventsUrl: url,
+    keyReader,
+    httpFetch,
+    ...(timeZoneLookup !== undefined ? { timeZoneLookup } : {}),
+  });
   return cachedForwarder;
 }
+
+function buildTimeZoneLookup(
+  progressApiUrl: string | undefined,
+  region: string
+): HttpTimeZoneLookup | undefined {
+  if (progressApiUrl === undefined || progressApiUrl.length === 0) {
+    return undefined;
+  }
+  return new HttpTimeZoneLookup({
+    progressApiUrl,
+    region,
+    credentials: defaultProvider(),
+    httpFetch: lookupFetch,
+  });
+}
+
+const lookupFetch: LookupFetch = async (input, init) => {
+  const response = await fetch(input, init);
+  return {
+    ok: response.ok,
+    status: response.status,
+    text: () => response.text(),
+  };
+};
 
 function requireEnv(name: string): string {
   const value = process.env[name];

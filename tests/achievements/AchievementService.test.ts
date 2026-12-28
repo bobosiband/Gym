@@ -96,6 +96,46 @@ describe('AchievementService.handleProgressLevelUp', () => {
   });
 });
 
+describe('AchievementService timeZone handling', () => {
+  it('uses the provided IANA zone when deciding the local date', async () => {
+    const { service, repo } = buildAchievementService();
+    // 2026-11-02T13:30:00Z is 2026-11-03 local in Sydney (AEDT UTC+11).
+    await service.handleWorkoutLogged(
+      workout({ eventId: 'ev-1', reps: 10, loggedAt: '2026-11-02T13:30:00' }),
+      'Australia/Sydney'
+    );
+    expect(repo.snapshots.get(USER)?.activeDays).toEqual(['2026-11-03']);
+  });
+
+  it('falls back to UTC on a missing zone, which keeps the historic behaviour', async () => {
+    const { service, repo } = buildAchievementService();
+    await service.handleWorkoutLogged(
+      workout({ eventId: 'ev-1', reps: 10, loggedAt: '2026-11-02T13:30:00' })
+    );
+    expect(repo.snapshots.get(USER)?.activeDays).toEqual(['2026-11-02']);
+  });
+
+  it('falls back to UTC on an invalid zone', async () => {
+    const { service, repo } = buildAchievementService();
+    await service.handleWorkoutLogged(
+      workout({ eventId: 'ev-1', reps: 10, loggedAt: '2026-11-02T13:30:00' }),
+      'Not/A_Zone'
+    );
+    expect(repo.snapshots.get(USER)?.activeDays).toEqual(['2026-11-02']);
+  });
+});
+
+describe('Multi-badge unlock in one event', () => {
+  it('unlocks every rule that crosses its threshold on a single event', async () => {
+    const { service } = buildAchievementService();
+    const result = await service.handleWorkoutLogged(workout({ eventId: 'ev-1', reps: 500 }));
+    const ids = result.map((r) => r.badgeId);
+    expect(ids).toEqual(
+      expect.arrayContaining(['first-workout', 'total-reps-100', 'total-reps-500'])
+    );
+  });
+});
+
 describe('SevenDayStreakBadge', () => {
   it('unlocks on seven consecutive active days', async () => {
     const { service } = buildAchievementService();

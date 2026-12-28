@@ -428,3 +428,33 @@ button.secondary {
   width: 1.1rem;
   height: 1.1rem;
 }
+
+.badges-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badge-pill {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0.7rem;
+  background: rgba(37, 99, 235, 0.08);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.badge-pill strong {
+  font-size: 0.95rem;
+}
+
+.badge-pill-locked {
+  background: rgba(100, 116, 139, 0.12);
+  opacity: 0.85;
+}
+
+.badges-next {
+  margin-top: 0.6rem;
+}

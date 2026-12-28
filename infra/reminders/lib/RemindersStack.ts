@@ -131,7 +131,12 @@ export class RemindersStack extends Stack {
       this.grantSsmReadAccess(fn, 'gym/reminders/*');
       this.grantSsmReadAccess(fn, 'gym/auth/public/*');
     }
-    for (const fn of [putSettings, unsubscribe, scheduler]) {
+    // The runtime factory loads every parameter in one SSM
+    // GetParameters call, so each Lambda needs read access to the
+    // smtp/* params even if it never calls the mailer. Access is
+    // read-only; the smtp secrets themselves are never serialised
+    // out of the Lambda.
+    for (const fn of ssmReaders) {
       this.grantSsmReadAccess(fn, 'gym/auth/smtp/*');
     }
 
@@ -270,6 +275,8 @@ export class RemindersStack extends Stack {
         target: 'node20',
         minify: true,
         sourceMap: true,
+        banner:
+          "import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);",
       },
     };
     return new NodejsFunction(this, constructId, props);

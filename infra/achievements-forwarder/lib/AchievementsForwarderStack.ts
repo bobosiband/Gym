@@ -8,6 +8,7 @@ import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime, type IFunction } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 
 /**
@@ -81,6 +82,14 @@ export class AchievementsForwarderStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
+    const progressApiUrl = StringParameter.valueForStringParameter(
+      this,
+      '/gym/progress/public/api-url'
+    );
+    const progressApiId = StringParameter.valueForStringParameter(
+      this,
+      '/gym/progress/internal/api-id'
+    );
     const forwarder: IFunction = new NodejsFunction(this, 'ForwarderLambda', {
       entry,
       handler: 'handler',
@@ -91,6 +100,7 @@ export class AchievementsForwarderStack extends Stack {
       environment: {
         ACHIEVEMENTS_EVENTS_URL: props.achievementsEventsUrl,
         INTERNAL_EVENTS_KEY_SSM_PARAM: parameterName,
+        PROGRESS_INTERNAL_API_URL: progressApiUrl,
       },
       logGroup,
       bundling: {
@@ -99,8 +109,22 @@ export class AchievementsForwarderStack extends Stack {
         minify: true,
         sourceMap: true,
         externalModules: ['@aws-sdk/client-ssm'],
+        banner:
+          "import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);",
       },
     });
+
+    const progressInvokeArn = Stack.of(forwarder).formatArn({
+      service: 'execute-api',
+      resource: progressApiId,
+      resourceName: '*/GET/internal/progress/today/*',
+    });
+    forwarder.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['execute-api:Invoke'],
+        resources: [progressInvokeArn],
+      })
+    );
 
     const parameterArn = Stack.of(forwarder).formatArn({
       service: 'ssm',
