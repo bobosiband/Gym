@@ -38,6 +38,7 @@ package "services/reminders/src" {
     interface ProgressTodayPort
     class HttpProgressTodayClient
     class ProgressUnreachableError
+    class NodeSha256 <<adapter>>
   }
 
   package "auth" {
@@ -102,6 +103,7 @@ RemindersService --> EmailTemplate
 DynamoReminderRepository ..|> ReminderRepository
 NodemailerReminderChannel ..|> ReminderChannel
 HttpProgressTodayClient ..|> ProgressTodayPort
+HttpProgressTodayClient ..> NodeSha256
 HttpAuthMeClient ..|> AuthMePort
 JwksJwtVerifier ..|> JwtVerifier
 SystemClock ..|> Clock

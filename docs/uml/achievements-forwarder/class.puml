@@ -26,6 +26,7 @@ package "services/achievements-forwarder/src/forwarder" {
   class HttpTimeZoneLookup {
     + lookup(userId): Promise<string | null>
   }
+  class NodeSha256 <<adapter>>
 }
 
 package "services/achievements-forwarder/src/lambdas" {
@@ -37,6 +38,7 @@ package "services/achievements-forwarder/src/lambdas" {
 
 SsmInternalKeyReader ..|> InternalKeyReader
 HttpTimeZoneLookup ..|> TimeZoneLookup
+HttpTimeZoneLookup ..> NodeSha256
 EventForwarder --> InternalKeyReader
 EventForwarder ..> TimeZoneLookup
 EventForwarder ..> ForwardableEvent
