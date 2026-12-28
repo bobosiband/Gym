@@ -53,6 +53,14 @@ package "apps/web/src" {
       + setTimeZone(accessToken, zone): Promise<SetTimeZoneResponse>
       + setDailyTarget(accessToken, request): Promise<SetDailyTargetResponse>
     }
+    class RemindersApiClient {
+      + getSettings(accessToken): Promise<GetRemindersSettingsResponse>
+      + putSettings(accessToken, settings, zone): Promise<PutRemindersSettingsResponse>
+    }
+    class AchievementsApiClient {
+      + list(accessToken): Promise<ListAchievementsResponse>
+      + catalogue(): Promise<GetBadgeCatalogueResponse>
+    }
   }
 
   package "auth" {
@@ -102,6 +110,8 @@ package "apps/web/src" {
     class ResetPasswordScreen <<React>>
     class HomeScreen <<React>>
     class DailyTargetPanel <<React>>
+    class RemindersPanel <<React>>
+    class BadgesPanel <<React>>
     class LogWorkoutScreen <<React>>
     class HistoryScreen <<React>>
     class NotFoundScreen <<React>>
@@ -175,6 +185,8 @@ AuthApiClient --> FetchHttpClient
 LoggingApiClient --> FetchHttpClient
 CatalogueApiClient --> FetchHttpClient
 ProgressApiClient --> FetchHttpClient
+RemindersApiClient --> FetchHttpClient
+AchievementsApiClient --> FetchHttpClient
 
 TokenStore ..> KeyValueStorage
 SessionManager --> TokenStore
@@ -202,9 +214,17 @@ HistoryScreen ..> AuthorizedRequest
 HistoryScreen ..> LoggingApiClient
 HomeScreen ..> AuthorizedRequest
 HomeScreen ..> ProgressApiClient
+HomeScreen ..> RemindersApiClient
+HomeScreen ..> AchievementsApiClient
 HomeScreen --> DailyTargetPanel
+HomeScreen --> RemindersPanel
+HomeScreen --> BadgesPanel
 DailyTargetPanel ..> AuthorizedRequest
 DailyTargetPanel ..> ProgressApiClient
+RemindersPanel ..> AuthorizedRequest
+RemindersPanel ..> RemindersApiClient
+BadgesPanel ..> AuthorizedRequest
+BadgesPanel ..> AchievementsApiClient
 
 ExerciseCounter --> ExerciseCounterRegistry
 ExerciseCounterRegistry --> ExerciseCounterComponent

@@ -20,6 +20,12 @@ package "services/achievements-forwarder/src/forwarder" {
     + detailType: string
     + detail: unknown
   }
+  interface TimeZoneLookup {
+    + lookup(userId): Promise<string | null>
+  }
+  class HttpTimeZoneLookup {
+    + lookup(userId): Promise<string | null>
+  }
 }
 
 package "services/achievements-forwarder/src/lambdas" {
@@ -30,11 +36,14 @@ package "services/achievements-forwarder/src/lambdas" {
 }
 
 SsmInternalKeyReader ..|> InternalKeyReader
+HttpTimeZoneLookup ..|> TimeZoneLookup
 EventForwarder --> InternalKeyReader
+EventForwarder ..> TimeZoneLookup
 EventForwarder ..> ForwardableEvent
 EventForwarder ..> NonRetryableWorkerError
 forwarderLambda --> EventForwarder
 forwarderLambda --> SsmInternalKeyReader
+forwarderLambda --> HttpTimeZoneLookup
 forwarderLambda ..> NonRetryableWorkerError
 
 @enduml

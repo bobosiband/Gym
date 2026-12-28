@@ -20,14 +20,8 @@ import { RemindersPanel } from './RemindersPanel.js';
  * fire-and-forget: a failure never blocks the rest of the screen.
  */
 export function HomeScreen(): JSX.Element {
-  const {
-    navigator,
-    authorized,
-    progressApi,
-    remindersApi,
-    achievementsApi,
-    resolveTimeZone,
-  } = useAppDependencies();
+  const { navigator, authorized, progressApi, remindersApi, achievementsApi, resolveTimeZone } =
+    useAppDependencies();
   const [progress, setProgress] = useState<ProgressApi.ProgressState | null>(null);
   const [today, setToday] = useState<ProgressApi.ProgressToday | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
