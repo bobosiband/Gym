@@ -109,6 +109,8 @@ export class AchievementsForwarderStack extends Stack {
         minify: true,
         sourceMap: true,
         externalModules: ['@aws-sdk/client-ssm'],
+        banner:
+          "import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);",
       },
     });
 

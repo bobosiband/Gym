@@ -1,8 +1,8 @@
+import type { AchievementsApi } from '@gym/contracts';
 import {
   achievementsApiErrorSchema,
   getBadgeCatalogueResponseSchema,
   listAchievementsResponseSchema,
-  type AchievementsApi,
 } from '@gym/contracts/api/achievements';
 import { progressLevelUpV1Schema } from '@gym/contracts/events/progressLevelUp.v1';
 import { workoutLoggedV1Schema } from '@gym/contracts/events/workoutLogged.v1';

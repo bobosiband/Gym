@@ -1,8 +1,8 @@
 import type { AwsCredentialIdentityProvider } from '@smithy/types';
 import { HttpRequest } from '@smithy/protocol-http';
 import { SignatureV4 } from '@smithy/signature-v4';
-import { Sha256 } from '@aws-crypto/sha256-js';
 
+import { NodeSha256 } from './NodeSha256.js';
 import type { TimeZoneLookup } from './TimeZoneLookup.js';
 
 /**
@@ -82,7 +82,7 @@ export class HttpTimeZoneLookup implements TimeZoneLookup {
       service: 'execute-api',
       region: this.region,
       credentials: this.credentials,
-      sha256: Sha256,
+      sha256: NodeSha256,
     });
     const signed = await signer.sign(request);
     const headers = HttpTimeZoneLookup.toRecord(signed.headers);

@@ -25,6 +25,7 @@ import { CryptoIdGenerator } from '../util/IdGenerator.js';
  */
 export interface RemindersRuntime {
   readonly service: RemindersService;
+  readonly channel: NodemailerReminderChannel;
   readonly verifier: JwtVerifier;
   readonly tokens: SignedTokens;
   readonly clock: SystemClock;
@@ -76,6 +77,6 @@ export class RemindersRuntimeFactory {
       openAppUrl: config.openAppUrl,
     });
     const verifier = new JwksJwtVerifier(config.jwksUrl, config.jwtIssuer, config.jwtAudience);
-    return { service, verifier, tokens, clock, config, env };
+    return { service, channel, verifier, tokens, clock, config, env };
   }
 }
