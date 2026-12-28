@@ -12,8 +12,46 @@
 
 ### What the owner needs to do
 
-1. Merge PR #45 (`bongani/badge-types`) once CI passes. That merge triggers Vercel's own Git integration which deploys `apps/web` with the three new panels wired to the deployed services.
+1. Open the Vercel production URL in the browser. The main-branch deploys reported `success` for both Vercel projects on commit `710545e` (`vercel.com/bonganis-projects-7c6146b2/web/J3FaMrK5Mv3m7yr54SiTr6fhtbri` and `vercel.com/bonganis-projects-7c6146b2/gym/9SJNTKd12R9kxoPwPxQKVVztkSWZ`), but Vercel's SSO gate redirects every request to `vercel.com/sso-api?...` from the CLI, so I could not browse the production page and visually confirm the four home-screen panels (Streak, Daily target, Reminders, Badges) render. The committed `vite.config.ts` fallbacks bake the three service URLs into the bundle, so no owner-side env change is required before loading the page.
 2. (Optional) Add `VITE_PROGRESS_API_URL`, `VITE_REMINDERS_API_URL`, `VITE_ACHIEVEMENTS_API_URL` to the Vercel project's env vars so the committed `vite.config.ts` fallbacks can be removed in a follow-up.
+
+### Catalogue verification (live)
+
+`curl https://gym-achievements.bobosibanda35.workers.dev/achievements/catalogue` returns 16 badges from the deployed Worker (verified twice from the owner's shell):
+
+| Kind       | Threshold | badgeId          |
+| ---------- | --------: | ---------------- |
+| workouts   |         1 | first-workout    |
+| workouts   |        10 | workouts-10      |
+| workouts   |        50 | workouts-50      |
+| workouts   |       100 | workouts-100     |
+| totalReps  |       100 | total-reps-100   |
+| totalReps  |       500 | total-reps-500   |
+| totalReps  |     1 000 | total-reps-1000  |
+| totalReps  |     5 000 | total-reps-5000  |
+| totalReps  |    10 000 | total-reps-10000 |
+| daysInARow |         7 | seven-day-streak |
+| daysInARow |        14 | days-in-a-row-14 |
+| daysInARow |        30 | days-in-a-row-30 |
+| daysInARow |        60 | days-in-a-row-60 |
+| level      |         5 | level-5          |
+| level      |        10 | level-10         |
+| level      |        20 | level-20         |
+
+The four existing badges (`first-workout`, `total-reps-100`, `seven-day-streak`, `level-5`) kept their exact ids, names and descriptions through the migration, so no live user lost a badge or will earn one twice.
+
+### Final merge status
+
+All five PRs for this brief are merged:
+
+| PR  | Branch                 | Merged            | What it is                                                                                                                                             |
+| --- | ---------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 42  | `bongani/badges-on`    | 2026-12-28T00:06Z | Docs: Part 1 badges-on smoketest results.                                                                                                              |
+| 43  | `bongani/web-progress` | 2026-12-28T00:52Z | `GET /progress/today` + IAM-gated internal route; home UI wiring; `VITE_*_API_URL` env made optional.                                                  |
+| 44  | `bongani/reminders`    | 2026-12-28T01:05Z | Full reminders service, infra, email templates, countdown GIF, web panel.                                                                              |
+| 45  | `bongani/badge-types`  | 2026-12-28T11:41Z | Four generic badge rule classes + 12 new badges, catalogue endpoint, forwarder time-zone decoration, web badges panel, deploy-time ESM bundling fixes. |
+
+PR 45 also carried the deploy fixes (NodeSha256 wrapper, IAM-wide smtp read, createRequire banner for Lambda ESM, scheduler `testSend` payload path) that were discovered during the deploy itself and verified against the live stacks.
 
 ### Smoketests confirmed
 
