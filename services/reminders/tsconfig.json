@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "types": ["node", "aws-lambda"],
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "../../tests/reminders/**/*.ts"],
+  "exclude": ["dist", "node_modules"]
+}

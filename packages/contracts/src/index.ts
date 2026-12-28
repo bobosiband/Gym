@@ -14,6 +14,7 @@ export * as LoggingApi from './api/logging.js';
 export * as MediaApi from './api/media.js';
 export * as ProgressApi from './api/progress.js';
 export * as AchievementsApi from './api/achievements.js';
+export * as RemindersApi from './api/reminders.js';
 export * as UserRegisteredV1Event from './events/userRegistered.v1.js';
 export * as WorkoutLoggedV1Event from './events/workoutLogged.v1.js';
 export * as ProgressLevelUpV1Event from './events/progressLevelUp.v1.js';

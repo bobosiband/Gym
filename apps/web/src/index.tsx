@@ -6,6 +6,7 @@ import { CatalogueApiClient } from './api/CatalogueApiClient.js';
 import { FetchHttpClient } from './api/FetchHttpClient.js';
 import { LoggingApiClient } from './api/LoggingApiClient.js';
 import { ProgressApiClient } from './api/ProgressApiClient.js';
+import { RemindersApiClient } from './api/RemindersApiClient.js';
 import { App } from './app/App.js';
 import { AppContext } from './app/AppContext.js';
 import type { AppDependencies } from './app/AppDependencies.js';
@@ -32,6 +33,8 @@ function main(): void {
   const catalogueApi = new CatalogueApiClient(http, env.catalogueApiUrl);
   const progressApi =
     env.progressApiUrl !== null ? new ProgressApiClient(http, env.progressApiUrl) : null;
+  const remindersApi =
+    env.remindersApiUrl !== null ? new RemindersApiClient(http, env.remindersApiUrl) : null;
   const tokenStore = new TokenStore(window.localStorage);
   const session = new SessionManager(tokenStore, authApi);
   const authorized = new AuthorizedRequest(session);
@@ -44,6 +47,7 @@ function main(): void {
     loggingApi,
     catalogueApi,
     progressApi,
+    remindersApi,
     session,
     authorized,
     navigator,

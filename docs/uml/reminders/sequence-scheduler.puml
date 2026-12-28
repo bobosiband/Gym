@@ -1,0 +1,52 @@
+@startuml
+title Gym reminders: one 15-minute scheduler tick
+
+skinparam shadowing false
+
+actor "EventBridge\nrule" as EB
+participant "SchedulerLambda" as L
+participant "RemindersService" as S
+participant "DynamoReminderRepository" as Repo
+participant "HttpProgressTodayClient" as Prog
+participant "NodemailerReminderChannel" as Chan
+
+EB -> L: invoke (rate 15m)
+L -> S: runScheduler(nowMs, max, deadline)
+S -> Repo: listDueUsers(nowMs)
+Repo --> S: userIds[], cursor
+loop for each userId
+  S -> Repo: getState(userId)
+  S -> S: resolveDueSlot(now, zone, settings)
+  alt no slot due
+    S -> Repo: putState(nextDueAtMs advanced)
+  else slot due
+    S -> Prog: fetchToday(userId)
+    alt progress unreachable
+      S --> S: outcome = skippedProgressUnknown
+      note right of S: nextDueAtMs unchanged so the next tick retries
+    else countedToday
+      S -> Repo: putState(lastCountedLocalDate, nextDueAt)
+    else send
+      S -> Repo: tryClaimSlot(user, date, slot)
+      alt claim taken
+        S --> S: outcome = skippedClaimTaken
+      else acquired
+        S -> Repo: incrementDailyCap(utcDate, cap)
+        alt over cap
+          S -> Repo: releaseSlotClaim
+          S --> S: outcome = skippedAtCap
+        else within cap
+          S -> Chan: send(message)
+          alt sent or unknown
+            S -> Repo: putState(nextDueAtMs advanced)
+          else rejected
+            S -> Repo: releaseSlotClaim
+          end
+        end
+      end
+    end
+  end
+end
+L --> EB: processed count, outcomes
+
+@enduml

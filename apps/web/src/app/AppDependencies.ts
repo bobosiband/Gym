@@ -2,6 +2,7 @@ import type { AuthApiClient } from '../api/AuthApiClient.js';
 import type { CatalogueApiClient } from '../api/CatalogueApiClient.js';
 import type { LoggingApiClient } from '../api/LoggingApiClient.js';
 import type { ProgressApiClient } from '../api/ProgressApiClient.js';
+import type { RemindersApiClient } from '../api/RemindersApiClient.js';
 import type { AuthorizedRequest } from '../auth/AuthorizedRequest.js';
 import type { SessionManager } from '../auth/SessionManager.js';
 import type { ExerciseCounterRegistry } from '../counters/ExerciseCounterRegistry.js';
@@ -29,6 +30,7 @@ export interface AppDependencies {
   readonly loggingApi: LoggingApiClient;
   readonly catalogueApi: CatalogueApiClient;
   readonly progressApi: ProgressApiClient | null;
+  readonly remindersApi: RemindersApiClient | null;
   readonly session: SessionManager;
   readonly authorized: AuthorizedRequest;
   readonly navigator: AppNavigator;

@@ -1,0 +1,116 @@
+@startuml
+title Gym reminders: core classes (Stage 4)
+
+skinparam shadowing false
+
+package "services/reminders/src" {
+  package "handlers" {
+    class HealthHandler <<utility>>
+    class GetSettingsHandler
+    class PutSettingsHandler
+    class UnsubscribeHandler
+    class CountdownHandler
+    class HandlerBase <<utility>>
+  }
+
+  package "reminders" {
+    class RemindersService {
+      + getSettings(userId): Promise<RemindersSettings>
+      + setSettings(userId, token, settings, zone): Promise<RemindersSettings>
+      + unsubscribeByToken(token): Promise<'ok' | 'invalidToken'>
+      + buildUnsubscribeUrl(userId): string
+      + attemptSendForUser(userId): Promise<SendOutcome>
+      + runScheduler(nowMs, max, deadlineMs)
+    }
+    class RemindersServiceError
+    interface ReminderRepository
+    class DynamoReminderRepository
+    class SlotScheduler <<utility>>
+    class ReminderSlot <<enum constants>>
+  }
+
+  package "channels" {
+    interface ReminderChannel
+    class NodemailerReminderChannel
+  }
+
+  package "progress" {
+    interface ProgressTodayPort
+    class HttpProgressTodayClient
+    class ProgressUnreachableError
+  }
+
+  package "auth" {
+    interface AuthMePort
+    class HttpAuthMeClient
+  }
+
+  package "email" {
+    class EmailTemplate <<utility>>
+    class EmailCopy <<utility>>
+    class EmailStyle <<constants>>
+    class EmailEscape <<utility>>
+  }
+
+  package "countdown" {
+    class CountdownRenderer <<utility>>
+    class GifEncoder <<utility>>
+    class DigitGlyphs <<constants>>
+  }
+
+  package "tokens" {
+    class SignedTokens
+    interface JwtVerifier
+    class JwksJwtVerifier
+  }
+
+  package "config" {
+    interface RemindersConfig
+    class SsmConfigLoader
+  }
+
+  package "http" {
+    class ApiResponder <<utility>>
+    class ApiErrors <<utility>>
+  }
+
+  package "util" {
+    class LocalTime <<utility>>
+    interface Clock
+    class SystemClock
+    interface IdGenerator
+    class CryptoIdGenerator
+  }
+}
+
+GetSettingsHandler --> RemindersService
+GetSettingsHandler --> JwtVerifier
+PutSettingsHandler --> RemindersService
+PutSettingsHandler --> JwtVerifier
+UnsubscribeHandler --> RemindersService
+CountdownHandler --> SignedTokens
+CountdownHandler --> CountdownRenderer
+
+RemindersService --> ReminderRepository
+RemindersService --> ReminderChannel
+RemindersService --> ProgressTodayPort
+RemindersService --> AuthMePort
+RemindersService --> SignedTokens
+RemindersService --> SlotScheduler
+RemindersService --> EmailTemplate
+
+DynamoReminderRepository ..|> ReminderRepository
+NodemailerReminderChannel ..|> ReminderChannel
+HttpProgressTodayClient ..|> ProgressTodayPort
+HttpAuthMeClient ..|> AuthMePort
+JwksJwtVerifier ..|> JwtVerifier
+SystemClock ..|> Clock
+CryptoIdGenerator ..|> IdGenerator
+
+EmailTemplate --> EmailCopy
+EmailTemplate --> EmailStyle
+EmailTemplate --> EmailEscape
+CountdownRenderer --> GifEncoder
+CountdownRenderer --> DigitGlyphs
+
+@enduml
