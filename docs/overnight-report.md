@@ -1,3 +1,12 @@
+# Overnight report: 2026-12-28
+
+## 2026-12-28 Part 1: badges turned on
+
+- `/gym/achievements/internal-events-key` created as SSM SecureString in `ap-southeast-2` from the value in `services/achievements/.env` (not overwritten; `aws ssm get-parameter` returned `ParameterNotFound` first).
+- Sent the same `workout.logged.v1` event twice to the `gym-events` bus with the same `eventId` (`891d0e92-9502-496b-87b5-e7bbcce5656d`), new test user `gym-badges-smoketest-user-1798416227`, 10 s apart. Forwarder logs show both deliveries 200ed (`1631 ms` cold start, `122 ms` warm). D1 `user_achievements` ended with exactly one row (badge `first-workout`, name "First rep down"), confirming the Worker dedupes on `eventId`.
+- No leftover rows existed from the 2026-12-27 test (that test failed on the missing SSM parameter, so no state was written then).
+- Deleted the test user's rows from D1 (`user_achievements`, `user_snapshots`, `processed_events`) and from DynamoDB (`GymProgressStack-StateTable` `STATE` + `DAY#2026-12-28`, `GymProgressStack-ProcessedEventTable` `EVENT#891d0e92...`). Verified zero rows remain for that user.
+
 # Overnight report: 2026-12-27
 
 ## Session summary (top-level)
