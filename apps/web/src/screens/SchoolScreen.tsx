@@ -145,15 +145,12 @@ export function SchoolScreen(): JSX.Element {
                   <ol className="school-grades">
                     {stage.grades.map((grade) => {
                       const key = `${line.id}:${stage.id}:${grade.id}`;
-                      const isCurrentGrade =
-                        isCurrent && me?.gradeId === grade.id;
+                      const isCurrentGrade = isCurrent && me?.gradeId === grade.id;
                       return (
                         <li key={grade.id} className="school-grade">
                           <button
                             type="button"
-                            className={`school-grade-button ${
-                              isCurrentGrade ? 'current' : ''
-                            }`}
+                            className={`school-grade-button ${isCurrentGrade ? 'current' : ''}`}
                             onClick={() => onPickGrade(line, stage, grade)}
                             disabled={pending !== null}
                             aria-pressed={isCurrentGrade}
@@ -179,12 +176,17 @@ export function SchoolScreen(): JSX.Element {
         </section>
       ))}
       {confirming !== null ? (
-        <div role="dialog" aria-modal="true" aria-labelledby="change-grade-title" className="school-modal">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-grade-title"
+          className="school-modal"
+        >
           <div className="school-modal-content">
             <h2 id="change-grade-title">Change grade?</h2>
             <p>
-              Moving to {confirming.stageTitle}, {confirming.gradeTitle} resets your two good
-              weeks in a row. You will keep the stages you have already finished.
+              Moving to {confirming.stageTitle}, {confirming.gradeTitle} resets your two good weeks
+              in a row. You will keep the stages you have already finished.
             </p>
             <div className="school-modal-actions">
               <button

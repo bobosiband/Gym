@@ -21,9 +21,7 @@ export function QuestHomeCard(props: QuestHomeCardProps): JSX.Element | null {
 
   const refresh = useCallback(async () => {
     try {
-      const response = await props.authorized.run((accessToken) =>
-        props.client.getMe(accessToken)
-      );
+      const response = await props.authorized.run((accessToken) => props.client.getMe(accessToken));
       setMe(response.me);
       setFailed(false);
     } catch {
@@ -77,7 +75,8 @@ export function QuestHomeCard(props: QuestHomeCardProps): JSX.Element | null {
     );
   }
 
-  const pct = me.daysNeeded === 0 ? 0 : Math.min(100, Math.round((me.daysThisWeek / me.daysNeeded) * 100));
+  const pct =
+    me.daysNeeded === 0 ? 0 : Math.min(100, Math.round((me.daysThisWeek / me.daysNeeded) * 100));
   const statusLabel =
     me.status === 'waitingForNextWeek'
       ? 'Week finished. Next week opens soon.'

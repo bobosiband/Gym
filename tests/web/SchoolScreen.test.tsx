@@ -198,7 +198,9 @@ describe('SchoolScreen', () => {
     });
     await flush();
     const buttons = Array.from(container.querySelectorAll('button'));
-    const kgButton = buttons.find((b) => b.textContent?.includes('Kindergarten') && b.textContent?.includes('10 push-ups'));
+    const kgButton = buttons.find(
+      (b) => b.textContent?.includes('Kindergarten') && b.textContent?.includes('10 push-ups')
+    );
     expect(kgButton).toBeDefined();
     await act(async () => {
       kgButton!.click();

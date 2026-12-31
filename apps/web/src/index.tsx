@@ -41,8 +41,7 @@ function main(): void {
     env.achievementsApiUrl !== null
       ? new AchievementsApiClient(http, env.achievementsApiUrl)
       : null;
-  const questsApi =
-    env.questsApiUrl !== null ? new QuestsApiClient(http, env.questsApiUrl) : null;
+  const questsApi = env.questsApiUrl !== null ? new QuestsApiClient(http, env.questsApiUrl) : null;
   const tokenStore = new TokenStore(window.localStorage);
   const session = new SessionManager(tokenStore, authApi);
   const authorized = new AuthorizedRequest(session);

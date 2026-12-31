@@ -97,10 +97,7 @@ export function HomeScreen(): JSX.Element {
   );
 
   const anyPanel =
-    progressApi !== null ||
-    remindersApi !== null ||
-    achievementsApi !== null ||
-    questsApi !== null;
+    progressApi !== null || remindersApi !== null || achievementsApi !== null || questsApi !== null;
 
   return (
     <section aria-labelledby="home-title">
