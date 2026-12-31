@@ -4,6 +4,7 @@ import type { ProgressApi } from '@gym/contracts';
 import { useAppDependencies } from '../app/AppContext.js';
 import { BadgesPanel } from './BadgesPanel.js';
 import { DailyTargetPanel } from './DailyTargetPanel.js';
+import { QuestHomeCard } from './QuestHomeCard.js';
 import { RemindersPanel } from './RemindersPanel.js';
 
 /**
@@ -20,8 +21,15 @@ import { RemindersPanel } from './RemindersPanel.js';
  * fire-and-forget: a failure never blocks the rest of the screen.
  */
 export function HomeScreen(): JSX.Element {
-  const { navigator, authorized, progressApi, remindersApi, achievementsApi, resolveTimeZone } =
-    useAppDependencies();
+  const {
+    navigator,
+    authorized,
+    progressApi,
+    remindersApi,
+    achievementsApi,
+    questsApi,
+    resolveTimeZone,
+  } = useAppDependencies();
   const [progress, setProgress] = useState<ProgressApi.ProgressState | null>(null);
   const [today, setToday] = useState<ProgressApi.ProgressToday | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,7 +96,11 @@ export function HomeScreen(): JSX.Element {
     [refresh]
   );
 
-  const anyPanel = progressApi !== null || remindersApi !== null || achievementsApi !== null;
+  const anyPanel =
+    progressApi !== null ||
+    remindersApi !== null ||
+    achievementsApi !== null ||
+    questsApi !== null;
 
   return (
     <section aria-labelledby="home-title">
@@ -111,6 +123,9 @@ export function HomeScreen(): JSX.Element {
               client={progressApi}
               onUpdated={onTargetUpdated}
             />
+          ) : null}
+          {questsApi !== null ? (
+            <QuestHomeCard client={questsApi} authorized={authorized} navigator={navigator} />
           ) : null}
           {remindersApi !== null ? <RemindersPanel client={remindersApi} /> : null}
           {achievementsApi !== null ? <BadgesPanel client={achievementsApi} /> : null}
@@ -153,10 +168,6 @@ function StreakPanel(props: StreakPanelProps): JSX.Element {
         <div>
           <dt>Freezes</dt>
           <dd>{freezeBalance}</dd>
-        </div>
-        <div>
-          <dt>Level</dt>
-          <dd>{props.progress.level}</dd>
         </div>
       </dl>
     </section>

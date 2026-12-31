@@ -34,6 +34,8 @@ export class RouteResolver {
         return { name: 'logWorkout' };
       case '/history':
         return { name: 'history' };
+      case '/school':
+        return { name: 'school' };
       default:
         return { name: 'notFound' };
     }

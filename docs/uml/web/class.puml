@@ -61,6 +61,11 @@ package "apps/web/src" {
       + list(accessToken): Promise<ListAchievementsResponse>
       + catalogue(): Promise<GetBadgeCatalogueResponse>
     }
+    class QuestsApiClient {
+      + getLines(): Promise<GetQuestLinesResponse>
+      + getMe(accessToken): Promise<GetQuestMeResponse>
+      + setPosition(accessToken, request): Promise<PutPositionResponse>
+    }
   }
 
   package "auth" {
@@ -114,6 +119,8 @@ package "apps/web/src" {
     class BadgesPanel <<React>> {
       - KIND_LABEL: Record<BadgeKind, string>
     }
+    class QuestHomeCard <<React>>
+    class SchoolScreen <<React>>
     class LogWorkoutScreen <<React>>
     class HistoryScreen <<React>>
     class NotFoundScreen <<React>>
@@ -189,6 +196,10 @@ CatalogueApiClient --> FetchHttpClient
 ProgressApiClient --> FetchHttpClient
 RemindersApiClient --> FetchHttpClient
 AchievementsApiClient --> FetchHttpClient
+QuestsApiClient --> FetchHttpClient
+QuestHomeCard ..> QuestsApiClient
+SchoolScreen ..> QuestsApiClient
+HomeScreen --> QuestHomeCard
 
 TokenStore ..> KeyValueStorage
 SessionManager --> TokenStore

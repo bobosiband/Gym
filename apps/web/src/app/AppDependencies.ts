@@ -3,6 +3,7 @@ import type { AuthApiClient } from '../api/AuthApiClient.js';
 import type { CatalogueApiClient } from '../api/CatalogueApiClient.js';
 import type { LoggingApiClient } from '../api/LoggingApiClient.js';
 import type { ProgressApiClient } from '../api/ProgressApiClient.js';
+import type { QuestsApiClient } from '../api/QuestsApiClient.js';
 import type { RemindersApiClient } from '../api/RemindersApiClient.js';
 import type { AuthorizedRequest } from '../auth/AuthorizedRequest.js';
 import type { SessionManager } from '../auth/SessionManager.js';
@@ -34,6 +35,7 @@ export interface AppDependencies {
   readonly progressApi: ProgressApiClient | null;
   readonly remindersApi: RemindersApiClient | null;
   readonly achievementsApi: AchievementsApiClient | null;
+  readonly questsApi: QuestsApiClient | null;
   readonly session: SessionManager;
   readonly authorized: AuthorizedRequest;
   readonly navigator: AppNavigator;
