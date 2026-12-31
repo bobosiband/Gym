@@ -259,7 +259,7 @@ describe('StrictPushupRepDetector', () => {
         now: clock.now,
         arming: { countdownSeconds: 0, armHoldMs: 0 },
         phoneMotion: { coherentShiftThreshold: 1 },
-        side: { timing: { minRepSeconds: 0.5, maxRepSeconds: 10 } },
+        sideCombined: { timing: { minRepSeconds: 0.5, maxRepSeconds: 10 } },
       })
     );
     feedSequence(counter, clock, cleanRepFrames(), 10);
@@ -273,7 +273,7 @@ describe('StrictPushupRepDetector', () => {
         now: clock.now,
         arming: { countdownSeconds: 0, armHoldMs: 0 },
         phoneMotion: { coherentShiftThreshold: 1 },
-        side: { timing: { minRepSeconds: 0.5, maxRepSeconds: 3 } },
+        sideCombined: { timing: { minRepSeconds: 0.5, maxRepSeconds: 3 } },
       })
     );
     feedSequence(counter, clock, cleanRepFrames(), 1000);
@@ -447,10 +447,15 @@ describe('StrictPushupRepDetector', () => {
 
   it('surfaces a feedback hint when a rep is rejected for being too shallow', () => {
     const clock = fakeClock();
+    // The shallow-hint path lives in the legacy elbow-only strategy;
+    // the newer combined strategy reaches the owner's video fixture
+    // but intentionally does not emit the same tag. The hint still
+    // ships to users who opt back into `elbow-only`.
     const detector = new StrictPushupRepDetector({
       now: clock.now,
       arming: { countdownSeconds: 0, armHoldMs: 0 },
       phoneMotion: { coherentShiftThreshold: 1 },
+      sideStrategyKind: 'elbow-only',
     });
     const counter = new RepCounter(detector);
     const shallow = [

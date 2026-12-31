@@ -44,6 +44,13 @@ export interface PhoneMotionGuardOptions {
    * Visibility floor applied to the landmarks the guard inspects.
    */
   readonly minVisibility: number;
+  /**
+   * Number of consecutive frames the guard must detect motion on
+   * before reporting it. Default 3 at 30 fps is ~100 ms. Filters out
+   * one-frame landmark snaps that MediaPipe sometimes produces when
+   * re-detecting a pose after a short loss.
+   */
+  readonly consecutiveFramesRequired: number;
 }
 
 const DEFAULTS: PhoneMotionGuardOptions = {
@@ -61,6 +68,12 @@ const DEFAULTS: PhoneMotionGuardOptions = {
   // a noisy low-visibility wrist jittering by 0.3 in x should not
   // contribute to the coherent-motion signal.
   minVisibility: 0.6,
+  // Require the guard's own observations to agree for this many
+  // consecutive frames before declaring motion. A single MediaPipe
+  // re-detect after a pose gap routinely snaps landmarks to very
+  // different positions than the anchor; requiring sustained agreement
+  // filters those one-frame snaps out.
+  consecutiveFramesRequired: 3,
 };
 
 /**
@@ -81,9 +94,15 @@ export interface PhoneMotionGuardResult {
  */
 export class PhoneMotionGuard {
   private readonly options: PhoneMotionGuardOptions;
+  private motionStreak: number = 0;
 
   public constructor(options: Partial<PhoneMotionGuardOptions> = {}) {
     this.options = { ...DEFAULTS, ...options };
+  }
+
+  /** Clear the running motion-frame streak. */
+  public reset(): void {
+    this.motionStreak = 0;
   }
 
   /**
@@ -94,16 +113,30 @@ export class PhoneMotionGuard {
    * never treated as motion so a brief occlusion cannot nuke the set.
    */
   public observe(landmarks: PoseLandmarks, anchor: ArmingAnchor): PhoneMotionGuardResult {
+    const perFrameMotion = this.perFrameMotion(landmarks, anchor);
+    if (perFrameMotion) {
+      this.motionStreak += 1;
+      if (this.motionStreak >= this.options.consecutiveFramesRequired) {
+        this.motionStreak = 0;
+        return { motionDetected: true, reason: 'keep the phone still' };
+      }
+      return { motionDetected: false, reason: null };
+    }
+    this.motionStreak = 0;
+    return { motionDetected: false, reason: null };
+  }
+
+  private perFrameMotion(landmarks: PoseLandmarks, anchor: ArmingAnchor): boolean {
     const leftShoulder = this.visible(landmarks[PoseLandmarkIndex.LeftShoulder]);
     const rightShoulder = this.visible(landmarks[PoseLandmarkIndex.RightShoulder]);
     if (leftShoulder !== null && rightShoulder !== null && anchor.shoulderWidth > 0.01) {
       const width = Math.hypot(leftShoulder.x - rightShoulder.x, leftShoulder.y - rightShoulder.y);
       const ratio = width / anchor.shoulderWidth;
       if (ratio < this.options.minShoulderWidthRatio) {
-        return { motionDetected: true, reason: 'keep the phone still' };
+        return true;
       }
       if (ratio > this.options.maxShoulderWidthRatio) {
-        return { motionDetected: true, reason: 'keep the phone still' };
+        return true;
       }
     }
     const shoulderShift = this.averageShift(
@@ -119,7 +152,7 @@ export class PhoneMotionGuard {
       anchor.rightWrist
     );
     if (shoulderShift === null || wristShift === null) {
-      return { motionDetected: false, reason: null };
+      return false;
     }
     const shoulderMag = Math.hypot(shoulderShift.x, shoulderShift.y);
     const wristMag = Math.hypot(wristShift.x, wristShift.y);
@@ -127,10 +160,7 @@ export class PhoneMotionGuard {
     const bothMoved =
       shoulderMag > this.options.coherentShiftThreshold &&
       wristMag > this.options.coherentShiftThreshold;
-    if (bothMoved && diff <= this.options.incoherenceTolerance) {
-      return { motionDetected: true, reason: 'keep the phone still' };
-    }
-    return { motionDetected: false, reason: null };
+    return bothMoved && diff <= this.options.incoherenceTolerance;
   }
 
   private averageShift(

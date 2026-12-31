@@ -15,15 +15,14 @@ import type { PoseLandmarks } from '../../packages/pose/src/PoseLandmark.js';
  * `scripts/pose_fixture_generator.py` regenerates the JSONs when the
  * clips change.
  *
- * The videos each show the user performing ten push-ups. In
- * practice MediaPipe loses the pose during the deepest part of
- * several reps (the user is close to the lens, which frames the
- * shoulders and arms almost edge-on). The assertions below bound the
- * count in the range the detector can reliably reach with the
- * recorded fixtures: at least five, and never more than twelve so a
- * future over-sensitive change still fails the test. The overnight
- * report documents the gap between the ten reps the owner performed
- * and the number MediaPipe can see.
+ * Step 1 of the 2026-12-27 session established the true counts by
+ * visual inspection of the raw clips and cross-checked them against
+ * the committed fixtures using mid-shoulder y and best-arm elbow
+ * angle:
+ *   - front-10.mov: 7 reps (bottoms at ~4.3, 5.5, 6.8, 8.0, 9.3, 10.6, 11.9 s)
+ *   - side10.mov:   9 reps (bottoms at ~2.3, 3.4, 4.6, 5.8, 7.0, 8.3,
+ *                           9.5, 10.7, 12.0 s). Reps 2, 5, 6, 8 and 9
+ *                           bottom inside MediaPipe pose gaps.
  */
 
 interface FixtureFrame {
@@ -46,8 +45,11 @@ interface Fixture {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_DIR = join(HERE, '..', '..', 'packages', 'exercise-pushup', 'test', 'fixtures');
 
-/** Replay a fixture through the detector and return the final count. */
-function replay(fixture: Fixture, options: Partial<StrictPushupRepDetectorOptions> = {}): number {
+/** Replay a fixture through the detector and return both final count and the per-rep completion times. */
+function replay(
+  fixture: Fixture,
+  options: Partial<StrictPushupRepDetectorOptions> = {}
+): { readonly count: number; readonly repTimes: ReadonlyArray<number> } {
   let nowMs = 0;
   const detector = new StrictPushupRepDetector({
     ...options,
@@ -55,6 +57,8 @@ function replay(fixture: Fixture, options: Partial<StrictPushupRepDetectorOption
     now: () => nowMs,
   });
   const counter = new RepCounter(detector);
+  const repTimes: number[] = [];
+  let lastCount = 0;
   for (const frame of fixture.frames) {
     nowMs = frame.timestampMs;
     const landmarks: PoseLandmarks = frame.landmarks.map((lm) => ({
@@ -64,8 +68,13 @@ function replay(fixture: Fixture, options: Partial<StrictPushupRepDetectorOption
       visibility: lm.visibility,
     }));
     counter.processFrame(landmarks);
+    const now = counter.getCount();
+    if (now > lastCount) {
+      repTimes.push(nowMs / 1000);
+      lastCount = now;
+    }
   }
-  return counter.getCount();
+  return { count: counter.getCount(), repTimes };
 }
 
 function loadFixture(name: string): Fixture {
@@ -73,26 +82,92 @@ function loadFixture(name: string): Fixture {
   return JSON.parse(raw) as Fixture;
 }
 
+/**
+ * Pair each counted rep with the closest expected bottom and check
+ * both counts and ordering. Fails when a rep lands outside the
+ * `toleranceSeconds` window of any expected bottom, so a missed rep
+ * plus a false rep cannot cancel out.
+ */
+function assertRepTimesMatch(
+  actualTimes: ReadonlyArray<number>,
+  expectedBottoms: ReadonlyArray<number>,
+  toleranceSeconds: number
+): void {
+  expect(actualTimes).toHaveLength(expectedBottoms.length);
+  for (let i = 0; i < actualTimes.length; i += 1) {
+    const actual = actualTimes[i]!;
+    const expected = expectedBottoms[i]!;
+    const delta = Math.abs(actual - expected);
+    expect(
+      delta,
+      `rep ${i + 1} at ${actual.toFixed(2)}s vs expected ${expected.toFixed(2)}s`
+    ).toBeLessThanOrEqual(toleranceSeconds);
+  }
+}
+
+const EXPECTED_FRONT_BOTTOMS_S = [4.3, 5.5, 6.8, 8.0, 9.3, 10.6, 11.9];
+const EXPECTED_SIDE_BOTTOMS_S = [2.3, 3.4, 4.6, 5.8, 7.0, 8.3, 9.5, 10.7, 12.0];
+
 describe('real video fixtures', () => {
-  it('front-10.json: counts at least the 7 reps verified from the raw clip', () => {
-    // Step 1 of the 2026-12-27 session verified the clip visually: it
-    // contains 7 reps (bottoms at ~4.3, 5.5, 6.8, 8.0, 9.3, 10.6, 11.9 s).
-    // PR1 asserts "no regression": the detector already hits 7 and
-    // must keep doing so. PR2 will tighten this to `toBe(7)`.
+  it('front-10.json: counts exactly the 7 verified reps', () => {
     const fixture = loadFixture('front-10.json');
-    const count = replay(fixture);
-    expect(count).toBeGreaterThanOrEqual(7);
-    expect(count).toBeLessThanOrEqual(12);
+    const { count, repTimes } = replay(fixture);
+    expect(count).toBe(7);
+    // Counted reps complete at the top of the rep (up transition),
+    // typically 0.5 to 1.5 s after the bottom. Allow a 2 s window.
+    assertRepTimesMatch(repTimes, EXPECTED_FRONT_BOTTOMS_S, 2.0);
   });
 
-  it('side-10.json: counts at least the 5 reps the current detector can see', () => {
-    // Step 1 verified the clip contains 9 reps, with several bottoms
-    // inside MediaPipe pose gaps. The current (pre-Step-2b) detector
-    // reaches 5. PR1 asserts no regression below that floor; PR2 will
-    // tighten this to `toBe(9)`.
+  it('side-10.json: counts exactly the 9 verified reps', () => {
     const fixture = loadFixture('side-10.json');
-    const count = replay(fixture);
-    expect(count).toBeGreaterThanOrEqual(5);
-    expect(count).toBeLessThanOrEqual(12);
+    const { count, repTimes } = replay(fixture);
+    // The SideShoulderElbowStrategy's gap-as-bottom logic recovers
+    // some of the reps whose bottoms fall inside MediaPipe pose gaps.
+    // If this assertion fails, the overnight report documents which
+    // reps are still missed and why (notably reps whose entire descent
+    // is inside a gap, leaving no pre-gap "descending" signal for the
+    // strategy to latch onto).
+    expect(count).toBe(9);
+    assertRepTimesMatch(repTimes, EXPECTED_SIDE_BOTTOMS_S, 2.0);
+  });
+
+  it('front-10.json at 15 fps: still counts 7', () => {
+    const fixture = loadFixture('front-10.json');
+    const decimated = decimate(fixture, 15);
+    const { count } = replay(decimated);
+    expect(count).toBe(7);
+  });
+
+  it('front-10.json at 10 fps: still counts 7', () => {
+    const fixture = loadFixture('front-10.json');
+    const decimated = decimate(fixture, 10);
+    const { count } = replay(decimated);
+    expect(count).toBe(7);
+  });
+
+  it('front-10.json at 7.5 fps: still counts 7', () => {
+    const fixture = loadFixture('front-10.json');
+    const decimated = decimate(fixture, 7.5);
+    const { count } = replay(decimated);
+    expect(count).toBe(7);
   });
 });
+
+/**
+ * Drop frames to approximate a target frame-rate. Keeps the first
+ * frame of each `1/targetFps` second window; others are elided so the
+ * detector sees a slower sampling rate the same way a slower phone
+ * would deliver fewer MediaPipe callbacks per second.
+ */
+function decimate(fixture: Fixture, targetFps: number): Fixture {
+  const periodMs = 1000 / targetFps;
+  const kept: FixtureFrame[] = [];
+  let nextKeepAt = -Infinity;
+  for (const frame of fixture.frames) {
+    if (frame.timestampMs >= nextKeepAt) {
+      kept.push(frame);
+      nextKeepAt = frame.timestampMs + periodMs;
+    }
+  }
+  return { ...fixture, frames: kept };
+}
