@@ -65,13 +65,13 @@ describe('ProgressService.setDailyTarget', () => {
 
 describe('ProgressService.handleWorkoutLogged', () => {
   it('ignores a replayed event', async () => {
-    const { service, processed } = buildProgressService();
+    const { service, progress } = buildProgressService();
     await service.setTimeZone('u1', 'Australia/Sydney');
     await service.handleWorkoutLogged(pushup({ eventId: 'ev-1' }));
     await service.handleWorkoutLogged(pushup({ eventId: 'ev-1', reps: 1_000 }));
     const state = await service.getProgress('u1');
     expect(state.xp).toBe(5);
-    expect(processed.claimed.size).toBe(1);
+    expect(progress.processed.size).toBe(1);
   });
 
   it('counts XP for a push-up event and reports level progression', async () => {
@@ -280,5 +280,78 @@ describe('ProgressService.getToday', () => {
     clock.current = '2026-11-01T12:30:00';
     const todayUtc = await service.getToday('u1');
     expect(todayUtc.localDate).toBe('2026-11-01');
+  });
+});
+
+describe('ProgressService atomic writes', () => {
+  it('converges with no lost gains when two events race', async () => {
+    const { service, progress } = buildProgressService({
+      now: '2026-11-02T00:00:00',
+    });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    // Simulate another in-flight event that bumps the state version
+    // during the first attempt of ev-1. The service should see the
+    // conflict, re-read and commit cleanly. Both events then land.
+    let injected = false;
+    progress.setBeforeApply((write) => {
+      if (write.state.userId !== 'u1' || injected) return;
+      const stored = progress.state.get('u1');
+      if (stored !== undefined) {
+        progress.state.set('u1', {
+          ...stored,
+          xp: stored.xp + 7,
+          version: stored.version + 1,
+        });
+        injected = true;
+      }
+    });
+    await service.handleWorkoutLogged(pushup({ eventId: 'ev-1', reps: 50 }));
+    progress.setBeforeApply(null);
+    await service.handleWorkoutLogged(pushup({ eventId: 'ev-2', reps: 50 }));
+    const state = await service.getProgress('u1');
+    // ev-1 earns 5 XP (50 reps at 1 XP per 10), the injected concurrent
+    // write added 7, ev-2 earns another 5. Nothing gets overwritten.
+    expect(state.xp).toBe(5 + 7 + 5);
+    expect(progress.processed.size).toBe(2);
+  });
+
+  it('republishes stored events on retry when publish fails after commit', async () => {
+    // Seed state at XP 395 so one 50-rep event crosses level 2 at
+    // 400 XP and generates a progress.level_up.v1 payload.
+    const { service, progress, events } = buildProgressService({
+      now: '2026-11-02T00:00:00',
+    });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    const seeded = progress.state.get('u1');
+    if (seeded === undefined) throw new Error('precondition: seed row missing');
+    progress.state.set('u1', { ...seeded, xp: 395, version: seeded.version });
+    let publishCalls = 0;
+    const origPublish = events.publish.bind(events);
+    events.publish = async (detailType, detail) => {
+      publishCalls += 1;
+      if (publishCalls === 1) {
+        throw new Error('simulated EventBridge timeout');
+      }
+      await origPublish(detailType, detail);
+    };
+    const event = pushup({ eventId: 'ev-publish-fail', reps: 50 });
+    await expect(service.handleWorkoutLogged(event)).rejects.toThrow(/simulated/);
+    expect(progress.processed.size).toBe(1);
+    const stored = progress.processed.get(event.eventId) ?? [];
+    const storedIds = stored.map((e) => e.eventId);
+    expect(storedIds.length).toBeGreaterThanOrEqual(1);
+    // State mutations committed in the same transaction as the
+    // processed-event claim before publish was attempted.
+    const afterFail = progress.state.get('u1');
+    expect(afterFail?.xp).toBe(400);
+    expect(afterFail?.level).toBe(2);
+    await service.handleWorkoutLogged(event);
+    const published = events.events.map((e) => String((e.detail as { eventId?: unknown }).eventId));
+    for (const id of storedIds) {
+      expect(published).toContain(id);
+    }
+    // The retry must NOT double-mutate state.
+    const after = progress.state.get('u1');
+    expect(after?.xp).toBe(400);
   });
 });

@@ -18,7 +18,11 @@ import type { Clock } from '../util/Clock.js';
 import type { IdGenerator } from '../util/IdGenerator.js';
 import { LocalDate } from '../util/LocalDate.js';
 import { FreezeRules } from './FreezeRules.js';
-import type { ProcessedEventRepository, ProgressRepository } from './ProgressRepository.js';
+import type {
+  DeferredEventRecord,
+  ProgressRepository,
+  ProgressWriteOutcome,
+} from './ProgressRepository.js';
 import { ProgressServiceError } from './ProgressServiceErrors.js';
 import type { DailySummaryRecord, ProgressStateRecord } from './ProgressStateRecord.js';
 import { StreakRules } from './StreakRules.js';
@@ -27,10 +31,10 @@ import { XpRules } from './XpRules.js';
 const DEFAULT_TIME_ZONE = 'UTC';
 const DEFAULT_TARGET_EXERCISE_ID = 'pushup';
 const PROCESSED_EVENT_TTL_SECONDS = 30 * 24 * 60 * 60;
+const MAX_WRITE_ATTEMPTS = 5;
 
 export interface ProgressServiceDeps {
   readonly progress: ProgressRepository;
-  readonly processed: ProcessedEventRepository;
   readonly events: EventPublisher;
   readonly clock: Clock;
   readonly ids: IdGenerator;
@@ -40,43 +44,25 @@ export interface ProgressServiceDeps {
 /**
  * Core service for the progress bounded context.
  *
- * The service owns the invariants that keep XP, levels, streaks and
- * daily targets consistent as `workout.logged.v1` events arrive out
- * of order and sometimes twice. Per-exercise scoring is delegated to
- * strategies in the injected {@link ExerciseRegistry}; this class
- * never branches on the event's `kind` field.
+ * Every write that touches state goes through the repository's
+ * `TransactWrite` path, guarded by a per-row version. A duplicate
+ * event dedupes against the processed-event claim inside the same
+ * transaction. The downstream events the service wants to publish
+ * are serialised into the processed-event record with deterministic
+ * ids worked out from the input eventId, so a retry after a failed
+ * publish re-publishes the same payloads with the same ids and
+ * never double-pays XP.
  *
- * Flow for every event:
- *
- *  1. Claim the eventId through
- *     {@link ProcessedEventRepository.tryClaim}. If the claim fails,
- *     the event is a replay and the service returns without touching
- *     state.
- *  2. Load the user's state. If no row exists, seed one at XP=0,
- *     level=1, streak=0, freezeBalance=0, time zone=UTC.
- *  3. Load the daily summary for the event's local date (resolved
- *     against the user's time zone). If none, start a fresh summary.
- *  4. Fold the event into the summary via the exercise's
- *     {@link SummaryContribution}: the exercise decides how many
- *     reps feed the target and whether the event marks the day
- *     active on its own.
- *  5. Decide if the day is "counted": it is active or the target
- *     was hit.
- *  6. Advance the streak via {@link StreakRules.onActiveDay} and
- *     emit `streak.frozen.v1` or `streak.broken.v1` accordingly.
- *  7. Credit XP via the exercise's {@link XpRule}, add the
- *     daily-target bonus if the target was hit on this event, and
- *     emit `progress.level_up.v1` on each level crossed.
- *  8. Persist the summary and the state row.
+ * Per-exercise scoring is delegated to strategies in the injected
+ * {@link ExerciseRegistry}; this class never branches on the event's
+ * `kind` field.
  */
 export class ProgressService {
   public constructor(private readonly deps: ProgressServiceDeps) {}
 
   /**
    * Return the user's state as a {@link ProgressApi.ProgressState},
-   * seeding a fresh row for a new user. The returned
-   * `effectiveStreakDays` reflects the live local date; the stored
-   * streak may be higher and will catch up on the next event.
+   * seeding a fresh row for a new user.
    */
   public async getProgress(userId: string): Promise<ProgressApi.ProgressState> {
     const stored = await this.ensureState(userId);
@@ -84,14 +70,8 @@ export class ProgressService {
   }
 
   /**
-   * Return the user's today-slice: local date, reps logged today,
-   * current target repsPerDay, remaining reps for today, and the
-   * streak/freeze figures relevant to a reminder. Used by both the
-   * public `GET /progress/today` handler and the internal IAM-auth
-   * route that the reminders and achievements-forwarder Lambdas
-   * call. `repsPerDay` and `remainingToday` are `null` when no target
-   * is active today (either because none was ever set, or the
-   * active target has run past its duration).
+   * Return the user's today-slice. Used by the public
+   * `GET /progress/today` and the internal IAM-auth route.
    */
   public async getToday(userId: string): Promise<ProgressApi.ProgressToday> {
     const stored = await this.ensureState(userId);
@@ -123,13 +103,6 @@ export class ProgressService {
     };
   }
 
-  /**
-   * Return the stored target if (and only if) `todayLocalDate` is
-   * inside the target's `[startLocalDate, startLocalDate +
-   * durationDays)` half-open window. A target whose duration has run
-   * out returns `null` here so today's figures correctly report "no
-   * active target" even before the persisted record is replaced.
-   */
   private static activeTargetFor(
     target: ProgressStateRecord['dailyTarget'],
     todayLocalDate: string
@@ -154,84 +127,151 @@ export class ProgressService {
   }
 
   /**
-   * Update the user's time zone. The next event this user logs will
-   * be resolved against the new zone.
+   * Update the user's time zone. Retries on an optimistic-version
+   * conflict so a concurrent workout cannot clobber the change.
    */
   public async setTimeZone(userId: string, timeZone: string): Promise<ProgressApi.ProgressState> {
     if (!LocalDate.isValidZone(timeZone)) {
       throw new ProgressServiceError('INVALID_TIME_ZONE', `invalid IANA time zone: ${timeZone}`);
     }
-    const stored = await this.ensureState(userId);
-    const updated: ProgressStateRecord = { ...stored, timeZone };
-    await this.deps.progress.putState(updated);
-    return this.toApi(updated);
+    return this.applyStateChange(userId, (current) => ({ ...current, timeZone }));
   }
 
   /**
-   * Set (or replace) the user's daily reps target. Starts on today's
-   * local date in the user's current zone. Replacing an active
-   * target zeroes `completedDays` and `remainingReps` is recomputed
-   * from the new daily reps and duration.
-   *
-   * The target is pinned to the push-up exercise today; when a
-   * second reps-based exercise ships, the request schema gains an
-   * optional `exerciseId` and this method honours it.
+   * Set (or replace) the user's daily reps target.
    */
   public async setDailyTarget(
     userId: string,
     request: ProgressApi.SetDailyTargetRequest
   ): Promise<ProgressApi.ProgressState> {
-    const stored = await this.ensureState(userId);
-    const startLocalDate = LocalDate.fromIsoUtc(this.deps.clock.nowIso(), stored.timeZone);
-    const totalReps = request.repsPerDay * request.durationDays;
-    const updated: ProgressStateRecord = {
-      ...stored,
-      dailyTarget: {
-        exerciseId: DEFAULT_TARGET_EXERCISE_ID,
-        repsPerDay: request.repsPerDay,
-        durationDays: request.durationDays,
-        startLocalDate,
-        totalReps,
-        remainingReps: totalReps,
-        completedDays: 0,
-      },
-    };
-    await this.deps.progress.putState(updated);
-    return this.toApi(updated);
+    return this.applyStateChange(userId, (current) => {
+      const startLocalDate = LocalDate.fromIsoUtc(this.deps.clock.nowIso(), current.timeZone);
+      const totalReps = request.repsPerDay * request.durationDays;
+      return {
+        ...current,
+        dailyTarget: {
+          exerciseId: DEFAULT_TARGET_EXERCISE_ID,
+          repsPerDay: request.repsPerDay,
+          durationDays: request.durationDays,
+          startLocalDate,
+          totalReps,
+          remainingReps: totalReps,
+          completedDays: 0,
+        },
+      };
+    });
   }
 
   /**
-   * Internal grant method. The quest service (built in a later
-   * stage) is the only legitimate caller; the HTTP surface does not
-   * expose this method today. The balance is capped per
-   * {@link FreezeRules.MAX_FREEZES}.
+   * Grant freezes, capped by {@link FreezeRules.MAX_FREEZES}. Safe
+   * against a concurrent workout; retries on conflict.
    */
   public async grantFreezes(userId: string, amount: number): Promise<ProgressApi.ProgressState> {
-    const stored = await this.ensureState(userId);
-    const updated: ProgressStateRecord = {
-      ...stored,
-      freezeBalance: FreezeRules.grant(stored.freezeBalance, amount),
-    };
-    await this.deps.progress.putState(updated);
-    return this.toApi(updated);
+    return this.applyStateChange(userId, (current) => ({
+      ...current,
+      freezeBalance: FreezeRules.grant(current.freezeBalance, amount),
+    }));
   }
 
   /**
-   * Consume a `workout.logged.v1` event. Idempotent via
-   * {@link ProcessedEventRepository.tryClaim}: a second call with
-   * the same eventId is a no-op.
+   * Consume one `workout.logged.v1` event.
+   *
+   * The whole fold runs inside a bounded retry loop: on a version
+   * conflict the service re-reads state and day, re-runs the rules
+   * and re-submits the transaction. Downstream events are prepared
+   * before the transaction and published after a successful commit;
+   * a publish failure throws so the Lambda retries with the same
+   * input and the stored processed-event record replays the same
+   * payloads with the same ids.
    */
   public async handleWorkoutLogged(event: WorkoutLoggedV1Event.WorkoutLoggedV1): Promise<void> {
-    const claimed = await this.deps.processed.tryClaim(event.eventId, PROCESSED_EVENT_TTL_SECONDS);
-    if (!claimed) {
-      return;
+    let attempts = 0;
+    while (attempts < MAX_WRITE_ATTEMPTS) {
+      attempts += 1;
+      const stored = await this.ensureState(event.userId);
+      const exercise = this.deps.exercises.get(event.kind);
+      const localDate = LocalDate.fromIsoUtc(event.loggedAt, stored.timeZone);
+      const storedSummary = await this.deps.progress.getDailySummary(event.userId, localDate);
+      const existingSummary: DailySummaryRecord = storedSummary ?? {
+        userId: event.userId,
+        localDate,
+        targetReps: 0,
+        activityCount: 0,
+        targetHit: false,
+        version: 0,
+      };
+      const expectedSummaryVersion = storedSummary === null ? null : storedSummary.version;
+      const folded = this.foldAgainst(
+        stored,
+        event,
+        exercise,
+        existingSummary,
+        expectedSummaryVersion
+      );
+      const outcome = await this.deps.progress.applyWorkout({
+        state: folded.nextState,
+        expectedStateVersion: stored.version,
+        summary: folded.nextSummary,
+        expectedSummaryVersion: folded.expectedSummaryVersion,
+        deferredEvents: folded.deferredEvents,
+        eventId: event.eventId,
+        processedTtlSeconds: PROCESSED_EVENT_TTL_SECONDS,
+      });
+      if (outcome.kind === 'applied') {
+        await this.publishDeferred(folded.deferredEvents);
+        return;
+      }
+      if (outcome.kind === 'alreadyProcessed') {
+        await this.publishDeferred(outcome.deferredEvents);
+        return;
+      }
+      // conflict: fall through to retry with a fresh read.
     }
-    const exercise = this.deps.exercises.get(event.kind);
-    const stored = await this.ensureState(event.userId);
-    const localDate = LocalDate.fromIsoUtc(event.loggedAt, stored.timeZone);
-    const existingSummary =
-      (await this.deps.progress.getDailySummary(event.userId, localDate)) ??
-      this.freshSummary(event.userId, localDate);
+    throw new ProgressServiceError(
+      'CONFLICT',
+      `handleWorkoutLogged: too many optimistic-concurrency conflicts for event ${event.eventId}`
+    );
+  }
+
+  /**
+   * One attempt at the state-only path. Reads, mutates and writes
+   * with a version guard, retrying on conflict.
+   */
+  private async applyStateChange(
+    userId: string,
+    mutate: (current: ProgressStateRecord) => ProgressStateRecord
+  ): Promise<ProgressApi.ProgressState> {
+    let attempts = 0;
+    while (attempts < MAX_WRITE_ATTEMPTS) {
+      attempts += 1;
+      const current = await this.ensureState(userId);
+      const next: ProgressStateRecord = {
+        ...mutate(current),
+        version: current.version + 1,
+      };
+      const outcome = await this.deps.progress.putState(current, next);
+      if (outcome.kind === 'applied') {
+        return this.toApi(next);
+      }
+    }
+    throw new ProgressServiceError(
+      'CONFLICT',
+      `applyStateChange: too many optimistic-concurrency conflicts for user ${userId}`
+    );
+  }
+
+  private foldAgainst(
+    stored: ProgressStateRecord,
+    event: WorkoutLoggedV1Event.WorkoutLoggedV1,
+    exercise: ReturnType<ExerciseRegistry['get']>,
+    existingSummary: DailySummaryRecord,
+    expectedSummaryVersion: number | null
+  ): {
+    readonly nextState: ProgressStateRecord;
+    readonly nextSummary: DailySummaryRecord;
+    readonly expectedSummaryVersion: number | null;
+    readonly deferredEvents: readonly DeferredEventRecord[];
+  } {
     const target = stored.dailyTarget;
     const contributesToTarget = target !== null && target.exerciseId === event.kind;
     const effort = ProgressService.toWorkoutEvent(event);
@@ -251,15 +291,17 @@ export class ProgressService {
       targetReps: nextTargetReps,
       activityCount: nextActivityCount,
       targetHit: nowTargetHit,
+      version: existingSummary.version + 1,
     };
     const wasCounted = existingSummary.targetHit || existingSummary.activityCount > 0;
     const nowCounted = nowTargetHit || nextActivityCount > 0;
 
     let nextState: ProgressStateRecord = stored;
+    const deferred: DeferredEventRecord[] = [];
 
     if (nowCounted && !wasCounted) {
       const outcome = StreakRules.onActiveDay({
-        todayLocalDate: localDate,
+        todayLocalDate: existingSummary.localDate,
         lastActiveLocalDate: stored.lastActiveLocalDate,
         streakDays: stored.streakDays,
         freezeBalance: stored.freezeBalance,
@@ -268,9 +310,12 @@ export class ProgressService {
         ...nextState,
         streakDays: outcome.streakDays,
         freezeBalance: outcome.freezeBalance,
-        lastActiveLocalDate: localDate,
+        lastActiveLocalDate: existingSummary.localDate,
       };
-      await this.emitStreakEvents(event.userId, outcome);
+      const streakEvent = this.buildStreakEvent(event.eventId, event.userId, outcome);
+      if (streakEvent !== null) {
+        deferred.push(streakEvent);
+      }
     }
 
     const dailyTargetHitThisEvent = nowTargetHit && !wasTargetHit;
@@ -283,7 +328,9 @@ export class ProgressService {
       const newLevel = XpRules.levelForXp(newXp);
       nextState = { ...nextState, xp: newXp, level: newLevel };
       if (newLevel > previousLevel) {
-        await this.emitLevelUp(event.userId, previousLevel, newLevel, newXp);
+        deferred.push(
+          this.buildLevelUpEvent(event.eventId, event.userId, previousLevel, newLevel, newXp)
+        );
       }
     }
 
@@ -295,10 +342,15 @@ export class ProgressService {
         contributesToTarget,
         dailyTargetHitThisEvent
       ),
+      version: stored.version + 1,
     };
 
-    await this.deps.progress.putDailySummary(nextSummary);
-    await this.deps.progress.putState(nextState);
+    return {
+      nextState,
+      nextSummary,
+      expectedSummaryVersion,
+      deferredEvents: deferred,
+    };
   }
 
   private async ensureState(userId: string): Promise<ProgressStateRecord> {
@@ -315,19 +367,23 @@ export class ProgressService {
       freezeBalance: 0,
       lastActiveLocalDate: null,
       dailyTarget: null,
+      version: 0,
     };
-    await this.deps.progress.putState(fresh);
+    // Expected version `null` means "the row does not exist". A
+    // concurrent seed collapses onto whichever write wins; the
+    // loser reads the winner back on the next read.
+    const outcome = await this.deps.progress.putState(
+      { ...fresh, version: 0 },
+      { ...fresh, version: 1 }
+    );
+    if (outcome.kind === 'applied') {
+      return { ...fresh, version: 1 };
+    }
+    const reread = await this.deps.progress.getState(userId);
+    if (reread !== null) {
+      return reread;
+    }
     return fresh;
-  }
-
-  private freshSummary(userId: string, localDate: string): DailySummaryRecord {
-    return {
-      userId,
-      localDate,
-      targetReps: 0,
-      activityCount: 0,
-      targetHit: false,
-    };
   }
 
   private applyDailyTarget(
@@ -347,50 +403,70 @@ export class ProgressService {
     return { ...target, remainingReps, completedDays };
   }
 
-  private async emitStreakEvents(
+  private buildStreakEvent(
+    sourceEventId: string,
     userId: string,
     outcome: ReturnType<typeof StreakRules.onActiveDay>
-  ): Promise<void> {
+  ): DeferredEventRecord | null {
     const occurredAt = this.deps.clock.nowIso();
     if (outcome.kind === 'frozen') {
       const payload: StreakFrozenV1 = {
-        eventId: this.deps.ids.newId(),
+        eventId: `${sourceEventId}:streak-frozen`,
         userId,
         streakDaysAfter: outcome.streakDays,
         missedDays: outcome.missedDays,
         remainingFreezes: outcome.freezeBalance,
         occurredAt,
       };
-      await this.deps.events.publish(STREAK_FROZEN_V1_DETAIL_TYPE, payload);
-      return;
+      return {
+        eventId: payload.eventId,
+        detailType: STREAK_FROZEN_V1_DETAIL_TYPE,
+        detail: payload as unknown as Record<string, unknown>,
+      };
     }
     if (outcome.kind === 'broken') {
       const payload: StreakBrokenV1 = {
-        eventId: this.deps.ids.newId(),
+        eventId: `${sourceEventId}:streak-broken`,
         userId,
         previousStreakDays: outcome.previousStreakDays,
         missedDays: outcome.missedDays,
         occurredAt,
       };
-      await this.deps.events.publish(STREAK_BROKEN_V1_DETAIL_TYPE, payload);
+      return {
+        eventId: payload.eventId,
+        detailType: STREAK_BROKEN_V1_DETAIL_TYPE,
+        detail: payload as unknown as Record<string, unknown>,
+      };
     }
+    return null;
   }
 
-  private async emitLevelUp(
+  private buildLevelUpEvent(
+    sourceEventId: string,
     userId: string,
     previousLevel: number,
     newLevel: number,
     xpTotal: number
-  ): Promise<void> {
+  ): DeferredEventRecord {
     const payload: ProgressLevelUpV1 = {
-      eventId: this.deps.ids.newId(),
+      eventId: `${sourceEventId}:level-up`,
       userId,
       previousLevel,
       newLevel,
       xpTotal,
       occurredAt: this.deps.clock.nowIso(),
     };
-    await this.deps.events.publish(PROGRESS_LEVEL_UP_V1_DETAIL_TYPE, payload);
+    return {
+      eventId: payload.eventId,
+      detailType: PROGRESS_LEVEL_UP_V1_DETAIL_TYPE,
+      detail: payload as unknown as Record<string, unknown>,
+    };
+  }
+
+  private async publishDeferred(events: readonly DeferredEventRecord[]): Promise<void> {
+    for (const payload of events) {
+      await this.deps.events.publish(payload.detailType, payload.detail);
+    }
   }
 
   private static toWorkoutEvent(event: WorkoutLoggedV1Event.WorkoutLoggedV1): WorkoutEventLike {
@@ -417,10 +493,12 @@ export class ProgressService {
       level: record.level,
       xpToNextLevel,
       streakDays: record.streakDays,
-      effectiveStreakDays,
       freezeBalance: record.freezeBalance,
+      effectiveStreakDays,
       lastActiveLocalDate: record.lastActiveLocalDate,
       dailyTarget: record.dailyTarget,
     };
   }
 }
+
+export type { ProgressWriteOutcome };

@@ -4,10 +4,7 @@ import { DefaultExerciseRegistryFactory } from '@gym/exercise-pushup';
 import { ProgressService } from '../../../services/progress/src/progress/ProgressService.js';
 import type { Clock } from '../../../services/progress/src/util/Clock.js';
 import type { IdGenerator } from '../../../services/progress/src/util/IdGenerator.js';
-import {
-  InMemoryProcessedEventRepository,
-  InMemoryProgressRepository,
-} from './InMemoryProgressRepository.js';
+import { InMemoryProgressRepository } from './InMemoryProgressRepository.js';
 import { RecordingEventPublisher } from './RecordingEventPublisher.js';
 
 /**
@@ -41,7 +38,6 @@ export class SequentialIdGenerator implements IdGenerator {
 export interface BuiltProgressService {
   readonly service: ProgressService;
   readonly progress: InMemoryProgressRepository;
-  readonly processed: InMemoryProcessedEventRepository;
   readonly events: RecordingEventPublisher;
   readonly clock: StubClock;
   readonly ids: SequentialIdGenerator;
@@ -64,18 +60,16 @@ export function buildProgressService(
   } = {}
 ): BuiltProgressService {
   const progress = new InMemoryProgressRepository();
-  const processed = new InMemoryProcessedEventRepository();
   const events = new RecordingEventPublisher();
   const clock = new StubClock(opts.now ?? '2026-11-02T00:00:00');
   const ids = new SequentialIdGenerator();
   const exercises = opts.exercises ?? DefaultExerciseRegistryFactory.create();
   const service = new ProgressService({
     progress,
-    processed,
     events,
     clock,
     ids,
     exercises,
   });
-  return { service, progress, processed, events, clock, ids, exercises };
+  return { service, progress, events, clock, ids, exercises };
 }

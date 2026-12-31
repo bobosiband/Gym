@@ -8,7 +8,6 @@ import type { Env } from '../Env.js';
 import type { ProgressConfig } from '../config/ProgressConfig.js';
 import { SsmConfigLoader } from '../config/SsmConfigLoader.js';
 import { EventBridgeEventPublisher } from '../events/EventBridgeEventPublisher.js';
-import { DynamoProcessedEventRepository } from '../progress/DynamoProcessedEventRepository.js';
 import { DynamoProgressRepository } from '../progress/DynamoProgressRepository.js';
 import { ProgressService } from '../progress/ProgressService.js';
 import { JwksJwtVerifier } from '../tokens/JwksJwtVerifier.js';
@@ -44,9 +43,9 @@ export class ProgressRuntimeFactory {
     const ids = new CryptoIdGenerator();
     const exercises = DefaultExerciseRegistryFactory.create();
     const service = new ProgressService({
-      progress: new DynamoProgressRepository(dynamoClient, env.STATE_TABLE_NAME),
-      processed: new DynamoProcessedEventRepository(
+      progress: new DynamoProgressRepository(
         dynamoClient,
+        env.STATE_TABLE_NAME,
         env.PROCESSED_EVENT_TABLE_NAME,
         clock
       ),
