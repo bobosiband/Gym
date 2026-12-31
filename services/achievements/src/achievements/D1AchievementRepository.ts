@@ -11,7 +11,7 @@ export class D1AchievementRepository implements AchievementRepository {
   public async getSnapshot(userId: string): Promise<UserSnapshot | null> {
     const result = await this.db
       .prepare(
-        'SELECT userId, totalWorkouts, totalReps, highestLevel, activeDaysJson, updatedAt FROM user_snapshots WHERE userId = ?'
+        'SELECT userId, totalWorkouts, totalReps, highestLevel, activeDaysJson, completedStagesJson, updatedAt FROM user_snapshots WHERE userId = ?'
       )
       .bind(userId)
       .first<{
@@ -20,6 +20,7 @@ export class D1AchievementRepository implements AchievementRepository {
         totalReps: number;
         highestLevel: number;
         activeDaysJson: string;
+        completedStagesJson: string | null;
         updatedAt: string;
       }>();
     if (result === null) {
@@ -30,7 +31,8 @@ export class D1AchievementRepository implements AchievementRepository {
       totalWorkouts: Number(result.totalWorkouts),
       totalReps: Number(result.totalReps),
       highestLevel: Number(result.highestLevel),
-      activeDays: D1AchievementRepository.parseActiveDays(result.activeDaysJson),
+      activeDays: D1AchievementRepository.parseStringArray(result.activeDaysJson),
+      completedStages: D1AchievementRepository.parseStringArray(result.completedStagesJson),
       updatedAt: result.updatedAt,
     };
   }
@@ -38,7 +40,7 @@ export class D1AchievementRepository implements AchievementRepository {
   public async putSnapshot(snapshot: UserSnapshot): Promise<void> {
     await this.db
       .prepare(
-        'INSERT INTO user_snapshots (userId, totalWorkouts, totalReps, highestLevel, activeDaysJson, updatedAt) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(userId) DO UPDATE SET totalWorkouts = excluded.totalWorkouts, totalReps = excluded.totalReps, highestLevel = excluded.highestLevel, activeDaysJson = excluded.activeDaysJson, updatedAt = excluded.updatedAt'
+        'INSERT INTO user_snapshots (userId, totalWorkouts, totalReps, highestLevel, activeDaysJson, completedStagesJson, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(userId) DO UPDATE SET totalWorkouts = excluded.totalWorkouts, totalReps = excluded.totalReps, highestLevel = excluded.highestLevel, activeDaysJson = excluded.activeDaysJson, completedStagesJson = excluded.completedStagesJson, updatedAt = excluded.updatedAt'
       )
       .bind(
         snapshot.userId,
@@ -46,6 +48,7 @@ export class D1AchievementRepository implements AchievementRepository {
         snapshot.totalReps,
         snapshot.highestLevel,
         JSON.stringify(snapshot.activeDays),
+        JSON.stringify(snapshot.completedStages),
         snapshot.updatedAt
       )
       .run();
@@ -72,7 +75,10 @@ export class D1AchievementRepository implements AchievementRepository {
     return result.results;
   }
 
-  private static parseActiveDays(raw: string): readonly string[] {
+  private static parseStringArray(raw: string | null): readonly string[] {
+    if (raw === null) {
+      return [];
+    }
     try {
       const parsed = JSON.parse(raw) as unknown;
       if (!Array.isArray(parsed)) {

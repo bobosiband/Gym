@@ -283,6 +283,138 @@ describe('ProgressService.getToday', () => {
   });
 });
 
+describe('ProgressService quest consumers', () => {
+  it('handleQuestDayCompleted adds the bonus and extends the streak once', async () => {
+    const { service, progress } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await service.handleQuestDayCompleted(
+      {
+        eventId: '00000000-0000-4000-8000-000000000011',
+        userId: 'u1',
+        questLineId: 'school',
+        stageId: 'primary',
+        gradeId: 'year-1',
+        localDate: '2026-11-02',
+        bonusGains: 20,
+        occurredAt: '2026-11-02T00:00:00',
+      },
+      'gym.quests'
+    );
+    const state = await service.getProgress('u1');
+    expect(state.xp).toBe(20);
+    expect(state.streakDays).toBe(1);
+    expect(progress.summaries.get('u1#2026-11-02')?.activityCount).toBe(1);
+  });
+
+  it('handleQuestDayCompleted is idempotent on eventId', async () => {
+    const { service } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    const event = {
+      eventId: '00000000-0000-4000-8000-000000000012',
+      userId: 'u1',
+      questLineId: 'school',
+      stageId: 'primary',
+      gradeId: 'year-1',
+      localDate: '2026-11-02',
+      bonusGains: 20,
+      occurredAt: '2026-11-02T00:00:00',
+    };
+    await service.handleQuestDayCompleted(event, 'gym.quests');
+    await service.handleQuestDayCompleted(event, 'gym.quests');
+    const state = await service.getProgress('u1');
+    expect(state.xp).toBe(20);
+  });
+
+  it('handleQuestDayCompleted refuses events from a foreign source', async () => {
+    const { service } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await expect(
+      service.handleQuestDayCompleted(
+        {
+          eventId: '00000000-0000-4000-8000-000000000013',
+          userId: 'u1',
+          questLineId: 'school',
+          stageId: 'primary',
+          gradeId: 'year-1',
+          localDate: '2026-11-02',
+          bonusGains: 20,
+          occurredAt: '2026-11-02T00:00:00',
+        },
+        'gym.someone-else'
+      )
+    ).rejects.toThrowError(/untrusted source/);
+  });
+
+  it('an old-date day-completed event does not move the streak backwards', async () => {
+    const { service } = buildProgressService({ now: '2026-11-05T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await service.handleQuestDayCompleted(
+      {
+        eventId: '00000000-0000-4000-8000-000000000020',
+        userId: 'u1',
+        questLineId: 'school',
+        stageId: 'primary',
+        gradeId: 'year-1',
+        localDate: '2026-11-05',
+        bonusGains: 20,
+        occurredAt: '2026-11-05T00:00:00',
+      },
+      'gym.quests'
+    );
+    const before = await service.getProgress('u1');
+    expect(before.lastActiveLocalDate).toBe('2026-11-05');
+    await service.handleQuestDayCompleted(
+      {
+        eventId: '00000000-0000-4000-8000-000000000021',
+        userId: 'u1',
+        questLineId: 'school',
+        stageId: 'primary',
+        gradeId: 'year-1',
+        localDate: '2026-11-03',
+        bonusGains: 20,
+        occurredAt: '2026-11-05T00:00:00',
+      },
+      'gym.quests'
+    );
+    const after = await service.getProgress('u1');
+    expect(after.lastActiveLocalDate).toBe('2026-11-05');
+    expect(after.streakDays).toBe(before.streakDays);
+  });
+
+  it('handleQuestWeekCompleted grants freezes capped at two', async () => {
+    const { service } = buildProgressService({ now: '2026-11-02T00:00:00' });
+    await service.setTimeZone('u1', 'Australia/Sydney');
+    await service.handleQuestWeekCompleted(
+      {
+        eventId: '00000000-0000-4000-8000-000000000030',
+        userId: 'u1',
+        questLineId: 'school',
+        stageId: 'primary',
+        gradeId: 'year-1',
+        weekStartLocalDate: '2026-10-27',
+        freezesGranted: 2,
+        occurredAt: '2026-11-02T00:00:00',
+      },
+      'gym.quests'
+    );
+    await service.handleQuestWeekCompleted(
+      {
+        eventId: '00000000-0000-4000-8000-000000000031',
+        userId: 'u1',
+        questLineId: 'school',
+        stageId: 'primary',
+        gradeId: 'year-1',
+        weekStartLocalDate: '2026-11-03',
+        freezesGranted: 2,
+        occurredAt: '2026-11-02T00:00:00',
+      },
+      'gym.quests'
+    );
+    const state = await service.getProgress('u1');
+    expect(state.freezeBalance).toBe(2);
+  });
+});
+
 describe('ProgressService atomic writes', () => {
   it('converges with no lost gains when two events race', async () => {
     const { service, progress } = buildProgressService({

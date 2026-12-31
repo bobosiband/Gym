@@ -13,4 +13,5 @@ export interface ForwardableEvent {
 export const FORWARDABLE_DETAIL_TYPES: ReadonlySet<string> = new Set([
   'workout.logged.v1',
   'progress.level_up.v1',
+  'quest.stage_completed.v1',
 ]);

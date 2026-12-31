@@ -12,6 +12,8 @@ package "services/progress/src" {
     class GetTodayHandler
     class GetInternalTodayHandler
     class WorkoutLoggedConsumer
+    class QuestDayCompletedConsumer
+    class QuestWeekCompletedConsumer
     class HandlerBase <<utility>>
   }
 
@@ -23,6 +25,8 @@ package "services/progress/src" {
       + setDailyTarget(userId, request): Promise<ProgressState>
       + grantFreezes(userId, amount): Promise<ProgressState>
       + handleWorkoutLogged(event): Promise<void>
+      + handleQuestDayCompleted(event, source): Promise<void>
+      + handleQuestWeekCompleted(event, source): Promise<void>
     }
     class ProgressServiceError
     interface ProgressRepository {
@@ -99,6 +103,8 @@ GetTodayHandler --> ProgressService
 GetTodayHandler --> JwtVerifier
 GetInternalTodayHandler --> ProgressService
 WorkoutLoggedConsumer --> ProgressService
+QuestDayCompletedConsumer --> ProgressService
+QuestWeekCompletedConsumer --> ProgressService
 
 ProgressService --> ProgressRepository
 ProgressService --> EventPublisher

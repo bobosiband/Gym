@@ -1,5 +1,10 @@
 import type { ExerciseRegistry, WorkoutEventLike } from '@gym/exercise-core';
-import type { ProgressApi, WorkoutLoggedV1Event } from '@gym/contracts';
+import type {
+  ProgressApi,
+  QuestDayCompletedV1Event,
+  QuestWeekCompletedV1Event,
+  WorkoutLoggedV1Event,
+} from '@gym/contracts';
 import {
   PROGRESS_LEVEL_UP_V1_DETAIL_TYPE,
   type ProgressLevelUpV1,
@@ -12,6 +17,26 @@ import {
   STREAK_FROZEN_V1_DETAIL_TYPE,
   type StreakFrozenV1,
 } from '@gym/contracts/events/streakFrozen.v1';
+
+/**
+ * Hard cap on the bonus gains the quests service may add through
+ * one `quest.day_completed.v1` event. A misbehaving quest service
+ * cannot inflate XP past this ceiling; the normal daily bonuses
+ * live well under it.
+ */
+const QUEST_DAY_BONUS_CAP = 500;
+/**
+ * Hard cap on the freeze grant the quests service may request in
+ * one `quest.week_completed.v1` event. The service enforces its
+ * own freeze-balance cap on top of this.
+ */
+const QUEST_WEEK_FREEZE_CAP = 2;
+/**
+ * Event-bus source the progress service is willing to accept quest
+ * events from. The caller passes this through from the EventBridge
+ * envelope so a malicious publisher cannot forge a bonus.
+ */
+const QUEST_EVENT_SOURCE = 'gym.quests';
 
 import type { EventPublisher } from '../events/EventPublisher.js';
 import type { Clock } from '../util/Clock.js';
@@ -230,6 +255,176 @@ export class ProgressService {
     throw new ProgressServiceError(
       'CONFLICT',
       `handleWorkoutLogged: too many optimistic-concurrency conflicts for event ${event.eventId}`
+    );
+  }
+
+  /**
+   * Consume one `quest.day_completed.v1` event.
+   *
+   * Adds the quest's daily bonus to XP, marks the local date active
+   * (so a push-up-only day still extends the streak when the user
+   * has no separate daily target), and leaves the summary's
+   * `targetReps` alone. The write goes through the same transactional
+   * path as a workout so a parallel `workout.logged.v1` can neither
+   * lose the bonus nor advance the streak twice in one day.
+   *
+   * `source` is the EventBridge envelope source. The service refuses
+   * anything other than `gym.quests` so a forged event on the bus
+   * cannot inflate XP.
+   */
+  public async handleQuestDayCompleted(
+    event: QuestDayCompletedV1Event.QuestDayCompletedV1,
+    source: string
+  ): Promise<void> {
+    if (source !== QUEST_EVENT_SOURCE) {
+      throw new ProgressServiceError(
+        'BAD_REQUEST',
+        `handleQuestDayCompleted: refusing event from untrusted source ${source}`
+      );
+    }
+    const bonus = Math.min(Math.max(0, Math.floor(event.bonusGains)), QUEST_DAY_BONUS_CAP);
+    let attempts = 0;
+    while (attempts < MAX_WRITE_ATTEMPTS) {
+      attempts += 1;
+      const stored = await this.ensureState(event.userId);
+      const storedSummary = await this.deps.progress.getDailySummary(event.userId, event.localDate);
+      const existingSummary: DailySummaryRecord = storedSummary ?? {
+        userId: event.userId,
+        localDate: event.localDate,
+        targetReps: 0,
+        activityCount: 0,
+        targetHit: false,
+        version: 0,
+      };
+      const expectedSummaryVersion = storedSummary === null ? null : storedSummary.version;
+      const wasCounted = existingSummary.targetHit || existingSummary.activityCount > 0;
+      const nextSummary: DailySummaryRecord = {
+        ...existingSummary,
+        activityCount: existingSummary.activityCount + (wasCounted ? 0 : 1),
+        version: existingSummary.version + 1,
+      };
+      const nowCounted = nextSummary.targetHit || nextSummary.activityCount > 0;
+      let nextState: ProgressStateRecord = stored;
+      const deferred: DeferredEventRecord[] = [];
+      if (nowCounted && !wasCounted) {
+        const outcome = StreakRules.onActiveDay({
+          todayLocalDate: event.localDate,
+          lastActiveLocalDate: stored.lastActiveLocalDate,
+          streakDays: stored.streakDays,
+          freezeBalance: stored.freezeBalance,
+        });
+        // An event for an older local date must never move the
+        // streak backwards. `onActiveDay` returns `kind: 'held'`
+        // for a today <= lastActiveLocalDate, which we still want
+        // to leave the state untouched.
+        if (outcome.kind !== 'held') {
+          nextState = {
+            ...nextState,
+            streakDays: outcome.streakDays,
+            freezeBalance: outcome.freezeBalance,
+            lastActiveLocalDate: event.localDate,
+          };
+          const streakEvent = this.buildStreakEvent(event.eventId, event.userId, outcome);
+          if (streakEvent !== null) {
+            deferred.push(streakEvent);
+          }
+        }
+      }
+      if (bonus > 0) {
+        const previousLevel = XpRules.levelForXp(nextState.xp);
+        const newXp = nextState.xp + bonus;
+        const newLevel = XpRules.levelForXp(newXp);
+        nextState = { ...nextState, xp: newXp, level: newLevel };
+        if (newLevel > previousLevel) {
+          deferred.push(
+            this.buildLevelUpEvent(event.eventId, event.userId, previousLevel, newLevel, newXp)
+          );
+        }
+      }
+      nextState = { ...nextState, version: stored.version + 1 };
+      const outcome = await this.deps.progress.applyWorkout({
+        state: nextState,
+        expectedStateVersion: stored.version,
+        summary: nextSummary,
+        expectedSummaryVersion,
+        deferredEvents: deferred,
+        eventId: event.eventId,
+        processedTtlSeconds: PROCESSED_EVENT_TTL_SECONDS,
+      });
+      if (outcome.kind === 'applied') {
+        await this.publishDeferred(deferred);
+        return;
+      }
+      if (outcome.kind === 'alreadyProcessed') {
+        await this.publishDeferred(outcome.deferredEvents);
+        return;
+      }
+    }
+    throw new ProgressServiceError(
+      'CONFLICT',
+      `handleQuestDayCompleted: too many conflicts for event ${event.eventId}`
+    );
+  }
+
+  /**
+   * Consume one `quest.week_completed.v1` event. Grants the
+   * requested freezes, capped first by the hard event cap and then
+   * by {@link FreezeRules.grant}. Dedupes on event id.
+   */
+  public async handleQuestWeekCompleted(
+    event: QuestWeekCompletedV1Event.QuestWeekCompletedV1,
+    source: string
+  ): Promise<void> {
+    if (source !== QUEST_EVENT_SOURCE) {
+      throw new ProgressServiceError(
+        'BAD_REQUEST',
+        `handleQuestWeekCompleted: refusing event from untrusted source ${source}`
+      );
+    }
+    const requested = Math.min(
+      Math.max(0, Math.floor(event.freezesGranted)),
+      QUEST_WEEK_FREEZE_CAP
+    );
+    let attempts = 0;
+    while (attempts < MAX_WRITE_ATTEMPTS) {
+      attempts += 1;
+      const stored = await this.ensureState(event.userId);
+      // Use the day row keyed on the week start as the dedupe gate:
+      // writing it under attribute_not_exists ensures a second event
+      // for the same week collapses to alreadyProcessed. The summary
+      // columns are left at zero so the row is purely a marker.
+      const markerDate = `quest-week-${event.weekStartLocalDate}`;
+      const storedMarker = await this.deps.progress.getDailySummary(event.userId, markerDate);
+      const expectedMarkerVersion = storedMarker === null ? null : storedMarker.version;
+      const nextMarker: DailySummaryRecord = {
+        userId: event.userId,
+        localDate: markerDate,
+        targetReps: 0,
+        activityCount: storedMarker === null ? 1 : storedMarker.activityCount,
+        targetHit: false,
+        version: (storedMarker?.version ?? 0) + 1,
+      };
+      const nextState: ProgressStateRecord = {
+        ...stored,
+        freezeBalance: FreezeRules.grant(stored.freezeBalance, requested),
+        version: stored.version + 1,
+      };
+      const outcome = await this.deps.progress.applyWorkout({
+        state: nextState,
+        expectedStateVersion: stored.version,
+        summary: nextMarker,
+        expectedSummaryVersion: expectedMarkerVersion,
+        deferredEvents: [],
+        eventId: event.eventId,
+        processedTtlSeconds: PROCESSED_EVENT_TTL_SECONDS,
+      });
+      if (outcome.kind === 'applied' || outcome.kind === 'alreadyProcessed') {
+        return;
+      }
+    }
+    throw new ProgressServiceError(
+      'CONFLICT',
+      `handleQuestWeekCompleted: too many conflicts for event ${event.eventId}`
     );
   }
 

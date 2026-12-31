@@ -24,6 +24,7 @@ package "services/achievements/src" {
       + listAchievements(userId): Promise<Achievement[]>
       + handleWorkoutLogged(event, timeZone?): Promise<AchievementRecord[]>
       + handleProgressLevelUp(event): Promise<AchievementRecord[]>
+      + handleQuestStageCompleted(event): Promise<AchievementRecord[]>
     }
     class AchievementHandlers {
       + handleListAchievements(request): Promise<Response>
@@ -48,6 +49,7 @@ package "services/achievements/src" {
     class TotalRepsBadgeRule
     class DaysInARowBadgeRule
     class LevelReachedBadgeRule
+    class StageCompletedBadgeRule
     class BadgeCatalogue <<constants>>
     class DefaultBadgeRegistryFactory <<factory>>
   }
@@ -85,10 +87,12 @@ WorkoutsLoggedBadgeRule ..|> BadgeRule
 TotalRepsBadgeRule ..|> BadgeRule
 DaysInARowBadgeRule ..|> BadgeRule
 LevelReachedBadgeRule ..|> BadgeRule
+StageCompletedBadgeRule ..|> BadgeRule
 BadgeCatalogue ..> WorkoutsLoggedBadgeRule
 BadgeCatalogue ..> TotalRepsBadgeRule
 BadgeCatalogue ..> DaysInARowBadgeRule
 BadgeCatalogue ..> LevelReachedBadgeRule
+BadgeCatalogue ..> StageCompletedBadgeRule
 DefaultBadgeRegistryFactory --> BadgeRegistry
 DefaultBadgeRegistryFactory ..> BadgeCatalogue
 

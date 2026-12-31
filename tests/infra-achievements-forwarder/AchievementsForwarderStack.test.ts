@@ -42,12 +42,16 @@ describe('AchievementsForwarderStack', () => {
     );
   });
 
-  it('creates one EventBridge rule filtering on both supported detail-types', () => {
+  it('creates one EventBridge rule filtering on every supported detail-type', () => {
     const template = synthTemplate('https://gym.workers.dev/events');
     const [rule] = resourcesOfType(template, 'AWS::Events::Rule');
     expect(rule).toBeDefined();
     const pattern = rule!['EventPattern'] as { 'detail-type': ReadonlyArray<string> };
-    expect(pattern['detail-type']).toEqual(['workout.logged.v1', 'progress.level_up.v1']);
+    expect(pattern['detail-type']).toEqual([
+      'workout.logged.v1',
+      'progress.level_up.v1',
+      'quest.stage_completed.v1',
+    ]);
   });
 
   it('wires the Lambda as the rule target and sets retry attempts', () => {

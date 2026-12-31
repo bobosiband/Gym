@@ -158,3 +158,40 @@ describe('SevenDayStreakBadge', () => {
     expect(list.map((r) => r.badgeId)).not.toContain('seven-day-streak');
   });
 });
+
+describe('AchievementService.handleQuestStageCompleted', () => {
+  it('awards the matching stage badge once and only for that stage', async () => {
+    const { service } = buildAchievementService();
+    const result = await service.handleQuestStageCompleted({
+      eventId: '00000000-0000-4000-8000-000000000040',
+      userId: USER,
+      questLineId: 'school',
+      stageId: 'kindergarten',
+      graduation: false,
+      occurredAt: '2026-11-02T00:00:00',
+    });
+    expect(result.map((r) => r.badgeId)).toEqual(['stage-kindergarten']);
+    const listAfterFirst = await service.listAchievements(USER);
+    expect(listAfterFirst.map((r) => r.badgeId)).toEqual(['stage-kindergarten']);
+    // A second event for the same stage does nothing.
+    const replay = await service.handleQuestStageCompleted({
+      eventId: '00000000-0000-4000-8000-000000000041',
+      userId: USER,
+      questLineId: 'school',
+      stageId: 'kindergarten',
+      graduation: false,
+      occurredAt: '2026-11-02T00:00:00',
+    });
+    expect(replay).toEqual([]);
+    // Jumping straight to the bachelor's degree awards only its badge.
+    const direct = await service.handleQuestStageCompleted({
+      eventId: '00000000-0000-4000-8000-000000000042',
+      userId: USER,
+      questLineId: 'school',
+      stageId: 'bachelor',
+      graduation: true,
+      occurredAt: '2026-11-02T00:00:00',
+    });
+    expect(direct.map((r) => r.badgeId)).toEqual(['stage-bachelor']);
+  });
+});

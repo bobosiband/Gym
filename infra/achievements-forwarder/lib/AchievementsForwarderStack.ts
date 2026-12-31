@@ -145,7 +145,7 @@ export class AchievementsForwarderStack extends Stack {
       ruleName: 'gym-achievements-forwarder',
       eventBus,
       eventPattern: {
-        detailType: ['workout.logged.v1', 'progress.level_up.v1'],
+        detailType: ['workout.logged.v1', 'progress.level_up.v1', 'quest.stage_completed.v1'],
       },
       targets: [new LambdaFunction(forwarder, { retryAttempts })],
     });
