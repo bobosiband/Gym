@@ -139,18 +139,18 @@ export class QuestsService {
             carriedToday === null
               ? []
               : [
-                {
-                  localDate: carriedToday.localDate,
-                  pushups: carriedToday.pushups,
-                  sets: carriedToday.sets,
-                  finished: DayRule.isFinished(
-                    { pushups: carriedToday.pushups, sets: carriedToday.sets },
-                    grade
-                  ),
-                  // Bonus already paid today cannot be paid again.
-                  bonusPaid: alreadyFinishedToday || carriedToday.bonusPaid,
-                },
-              ],
+                  {
+                    localDate: carriedToday.localDate,
+                    pushups: carriedToday.pushups,
+                    sets: carriedToday.sets,
+                    finished: DayRule.isFinished(
+                      { pushups: carriedToday.pushups, sets: carriedToday.sets },
+                      grade
+                    ),
+                    // Bonus already paid today cannot be paid again.
+                    bonusPaid: alreadyFinishedToday || carriedToday.bonusPaid,
+                  },
+                ],
           goodWeeksInARow: 0,
           lastWeekPassed: false,
           stagesCompleted: existing?.stagesCompleted ?? [],
@@ -168,7 +168,13 @@ export class QuestsService {
       const lineWrite: QuestLineWrite = {
         current:
           existing ??
-          QuestsService.freshLine(userId, request.questLineId, request.stageId, request.gradeId, now),
+          QuestsService.freshLine(
+            userId,
+            request.questLineId,
+            request.stageId,
+            request.gradeId,
+            now
+          ),
         next: nextLine,
       };
       const outcome = await this.deps.repo.putHeaderAndLine(
@@ -233,8 +239,7 @@ export class QuestsService {
       const daysPerWeekForRoll = stageForRoll?.daysPerWeek ?? 0;
       const rolled = QuestsService.rollMissedWeeks(line, daysPerWeekForRoll, localDate);
       const todayIndex = rolled.daysThisWeek.findIndex((d) => d.localDate === localDate);
-      const todayExisting =
-        todayIndex >= 0 ? rolled.daysThisWeek[todayIndex]! : null;
+      const todayExisting = todayIndex >= 0 ? rolled.daysThisWeek[todayIndex]! : null;
       const todayPushups = (todayExisting?.pushups ?? 0) + contribution.pushups;
       const todaySets = (todayExisting?.sets ?? 0) + contribution.sets;
       const nowFinished = DayRule.isFinished({ pushups: todayPushups, sets: todaySets }, grade);
@@ -260,9 +265,7 @@ export class QuestsService {
       const finishedCountBefore = rolled.daysThisWeek.filter((d) => d.finished).length;
       const finishedCountAfter = daysNext.filter((d) => d.finished).length;
       const weekJustPassed =
-        daysPerWeek > 0 &&
-        finishedCountBefore < daysPerWeek &&
-        finishedCountAfter >= daysPerWeek;
+        daysPerWeek > 0 && finishedCountBefore < daysPerWeek && finishedCountAfter >= daysPerWeek;
 
       const deferred: DeferredEventRecord[] = [];
       let nextLineRecord: QuestLineStateRecord = {
@@ -283,8 +286,8 @@ export class QuestsService {
           stageId: line.stageId,
           gradeId: line.gradeId,
           localDate,
-          bonusGains: this.deps.catalogue.findStage(line.questLineId, line.stageId)
-            ?.dailyBonusGains ?? 0,
+          bonusGains:
+            this.deps.catalogue.findStage(line.questLineId, line.stageId)?.dailyBonusGains ?? 0,
           occurredAt: this.deps.clock.nowIso(),
         };
         deferred.push({
@@ -557,10 +560,7 @@ export class QuestsService {
     return line.daysThisWeek.find((d) => d.localDate === todayLocalDate) ?? null;
   }
 
-  private async resolveLocalDate(
-    header: QuestUserHeaderRecord,
-    nowIso: string
-  ): Promise<string> {
+  private async resolveLocalDate(header: QuestUserHeaderRecord, nowIso: string): Promise<string> {
     const fresh = await this.deps.timeZones.lookup(header.userId);
     const zone = fresh ?? header.lastKnownTimeZone ?? DEFAULT_TIME_ZONE;
     return LocalDate.fromIsoUtc(nowIso, zone);
@@ -588,10 +588,7 @@ export class QuestsService {
     };
   }
 
-  private toApi(
-    header: QuestUserHeaderRecord,
-    line: QuestLineStateRecord
-  ): QuestsApi.QuestMe {
+  private toApi(header: QuestUserHeaderRecord, line: QuestLineStateRecord): QuestsApi.QuestMe {
     const grade = this.deps.catalogue.findGrade(line.questLineId, line.stageId, line.gradeId);
     const dailyPushups = grade?.dailyPushups ?? 0;
     const dailySets = grade?.dailySets ?? 0;
@@ -603,13 +600,11 @@ export class QuestsService {
     // already rolled missed weeks before calling us, so a stale
     // today entry from an older week cannot show up here.
     const latest =
-      line.daysThisWeek.length > 0
-        ? line.daysThisWeek[line.daysThisWeek.length - 1]!
-        : null;
+      line.daysThisWeek.length > 0 ? line.daysThisWeek[line.daysThisWeek.length - 1]! : null;
     const status = this.computeStatus(line, grade, daysFinished, daysPerWeek);
     const nextStageChoices =
       status === 'choosingNextStage'
-        ? this.deps.catalogue.findStage(line.questLineId, line.stageId)?.nextStageIds ?? []
+        ? (this.deps.catalogue.findStage(line.questLineId, line.stageId)?.nextStageIds ?? [])
         : [];
     return {
       userId: header.userId,

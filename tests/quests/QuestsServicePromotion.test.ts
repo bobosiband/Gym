@@ -120,9 +120,7 @@ describe('QuestsService promotion', () => {
     await svc.service.handleWorkoutLogged(evt);
     await svc.service.handleWorkoutLogged(evt);
     await svc.service.handleWorkoutLogged(evt);
-    const dayEvents = svc.events.events.filter(
-      (e) => e.detailType === 'quest.day_completed.v1'
-    );
+    const dayEvents = svc.events.events.filter((e) => e.detailType === 'quest.day_completed.v1');
     const uniqueIds = new Set(
       dayEvents.map((e) => String((e.detail as { eventId?: unknown }).eventId))
     );
@@ -161,11 +159,11 @@ describe('QuestsService time zones', () => {
       kind: 'pushup',
       reps: 10,
     });
-    const dayEvents = svc.events.events.filter(
-      (e) => e.detailType === 'quest.day_completed.v1'
-    );
+    const dayEvents = svc.events.events.filter((e) => e.detailType === 'quest.day_completed.v1');
     expect(dayEvents).toHaveLength(2);
-    const dates = new Set(dayEvents.map((e) => String((e.detail as { localDate: string }).localDate)));
+    const dates = new Set(
+      dayEvents.map((e) => String((e.detail as { localDate: string }).localDate))
+    );
     expect(dates.has('2027-06-10')).toBe(true);
     expect(dates.has('2027-06-11')).toBe(true);
   });
@@ -187,9 +185,7 @@ describe('QuestsService time zones', () => {
       kind: 'pushup',
       reps: 10,
     });
-    const dayEvents = svc.events.events.filter(
-      (e) => e.detailType === 'quest.day_completed.v1'
-    );
+    const dayEvents = svc.events.events.filter((e) => e.detailType === 'quest.day_completed.v1');
     expect(dayEvents).toHaveLength(1);
     expect((dayEvents[0]!.detail as { localDate: string }).localDate).toBe('2027-04-04');
   });
@@ -222,9 +218,7 @@ describe('QuestsService time zones', () => {
       kind: 'pushup',
       reps: 10,
     });
-    const dayEvents = svc.events.events.filter(
-      (e) => e.detailType === 'quest.day_completed.v1'
-    );
+    const dayEvents = svc.events.events.filter((e) => e.detailType === 'quest.day_completed.v1');
     // At most one bonus per local date.
     const perDate = new Map<string, number>();
     for (const e of dayEvents) {

@@ -130,9 +130,7 @@ export class QuestLineCatalogue {
       );
     }
     if (stage.grades.length === 0) {
-      throw new Error(
-        `QuestLineCatalogue: stage "${stage.id}" in line "${line.id}" has no grades`
-      );
+      throw new Error(`QuestLineCatalogue: stage "${stage.id}" in line "${line.id}" has no grades`);
     }
     const gradeIds = new Set<string>();
     for (const grade of stage.grades) {

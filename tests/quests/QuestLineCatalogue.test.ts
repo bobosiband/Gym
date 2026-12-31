@@ -6,11 +6,7 @@ import { DefaultQuestLineCatalogueFactory } from '../../services/quests/src/cata
 import { SCHOOL_LINE } from '../../services/quests/src/catalogue/data/schoolLine.js';
 
 function schoolCopy(mutate: (line: QuestLine) => QuestLine): QuestLine[] {
-  return [
-    mutate(
-      JSON.parse(JSON.stringify(SCHOOL_LINE)) as QuestLine
-    ),
-  ];
+  return [mutate(JSON.parse(JSON.stringify(SCHOOL_LINE)) as QuestLine)];
 }
 
 describe('QuestLineCatalogue validate', () => {

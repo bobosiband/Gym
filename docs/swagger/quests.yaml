@@ -32,8 +32,7 @@ components:
     Stage:
       type: object
       additionalProperties: false
-      required:
-        [id, title, daysPerWeek, dailyBonusGains, badgeId, graduation, nextStageIds, grades]
+      required: [id, title, daysPerWeek, dailyBonusGains, badgeId, graduation, nextStageIds, grades]
       properties:
         id: { type: string }
         title: { type: string }
@@ -85,8 +84,7 @@ components:
         timeZone: { type: string }
         status:
           type: string
-          enum:
-            [notStarted, active, waitingForNextWeek, choosingNextStage, finishedLine]
+          enum: [notStarted, active, waitingForNextWeek, choosingNextStage, finishedLine]
         questLineId: { type: [string, 'null'] }
         stageId: { type: [string, 'null'] }
         gradeId: { type: [string, 'null'] }

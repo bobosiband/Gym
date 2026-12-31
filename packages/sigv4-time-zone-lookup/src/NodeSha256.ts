@@ -1,9 +1,4 @@
-import {
-  createHash,
-  createHmac,
-  type Hash as NodeHash,
-  type Hmac as NodeHmac,
-} from 'node:crypto';
+import { createHash, createHmac, type Hash as NodeHash, type Hmac as NodeHmac } from 'node:crypto';
 
 /**
  * Smithy-SignatureV4-compatible `Sha256` built on Node's built-in

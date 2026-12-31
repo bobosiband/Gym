@@ -8,9 +8,7 @@ import { EventForwarder, NonRetryableWorkerError } from '../forwarder/EventForwa
 import { SsmInternalKeyReader } from '../forwarder/SsmInternalKeyReader.js';
 
 type ForwarderDetailType =
-  | 'workout.logged.v1'
-  | 'progress.level_up.v1'
-  | 'quest.stage_completed.v1';
+  'workout.logged.v1' | 'progress.level_up.v1' | 'quest.stage_completed.v1';
 
 let cachedForwarder: EventForwarder | null = null;
 

@@ -23,9 +23,7 @@ export const SCHOOL_LINE: QuestLine = {
       badgeId: 'stage-kindergarten',
       graduation: false,
       nextStageIds: ['primary'],
-      grades: [
-        { id: 'kindergarten', title: 'Kindergarten', dailyPushups: 10, dailySets: 2 },
-      ],
+      grades: [{ id: 'kindergarten', title: 'Kindergarten', dailyPushups: 10, dailySets: 2 }],
     },
     {
       id: 'primary',

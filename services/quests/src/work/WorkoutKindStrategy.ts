@@ -16,8 +16,5 @@ export interface SchoolWorkContribution {
  */
 export interface WorkoutKindStrategy {
   readonly kind: string;
-  translate(event: {
-    readonly kind: string;
-    readonly reps: number;
-  }): SchoolWorkContribution;
+  translate(event: { readonly kind: string; readonly reps: number }): SchoolWorkContribution;
 }
