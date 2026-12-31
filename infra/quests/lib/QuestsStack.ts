@@ -169,6 +169,7 @@ export class QuestsStack extends Stack {
       tableClass: TableClass.STANDARD,
       pointInTimeRecovery: false,
       removalPolicy: RemovalPolicy.RETAIN,
+      deletionProtection: true,
       timeToLiveAttribute: 'expiresAt',
     });
   }
