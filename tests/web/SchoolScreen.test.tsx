@@ -143,6 +143,8 @@ function buildDeps(questsApi: QuestsApiClient | null): AppDependencies {
   };
 }
 
+const EMPTY_CARDS = { reportCards: [] };
+
 describe('SchoolScreen', () => {
   it('shows a graceful message when quests are not configured', async () => {
     const deps = buildDeps(null);
@@ -160,6 +162,12 @@ describe('SchoolScreen', () => {
     const fetchStub = new ScriptedFetch([
       { url: 'https://quests/quests/lines', method: 'GET', status: 200, body: CATALOGUE_BODY },
       { url: 'https://quests/quests/me', method: 'GET', status: 200, body: NOT_STARTED_ME },
+      {
+        url: 'https://quests/quests/me/report-cards',
+        method: 'GET',
+        status: 200,
+        body: EMPTY_CARDS,
+      },
     ]);
     const http = new FetchHttpClient(fetchStub.asFetch());
     const deps = buildDeps(new QuestsApiClient(http, 'https://quests'));
@@ -180,6 +188,12 @@ describe('SchoolScreen', () => {
     const fetchStub = new ScriptedFetch([
       { url: 'https://quests/quests/lines', method: 'GET', status: 200, body: CATALOGUE_BODY },
       { url: 'https://quests/quests/me', method: 'GET', status: 200, body: NOT_STARTED_ME },
+      {
+        url: 'https://quests/quests/me/report-cards',
+        method: 'GET',
+        status: 200,
+        body: EMPTY_CARDS,
+      },
       {
         url: 'https://quests/quests/me/position',
         method: 'PUT',
@@ -215,6 +229,12 @@ describe('SchoolScreen', () => {
     const fetchStub = new ScriptedFetch([
       { url: 'https://quests/quests/lines', method: 'GET', status: 200, body: CATALOGUE_BODY },
       { url: 'https://quests/quests/me', method: 'GET', status: 200, body: ACTIVE_ME },
+      {
+        url: 'https://quests/quests/me/report-cards',
+        method: 'GET',
+        status: 200,
+        body: EMPTY_CARDS,
+      },
     ]);
     const http = new FetchHttpClient(fetchStub.asFetch());
     const deps = buildDeps(new QuestsApiClient(http, 'https://quests'));

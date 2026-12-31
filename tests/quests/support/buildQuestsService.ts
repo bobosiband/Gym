@@ -15,6 +15,7 @@ import type {
 import type {
   QuestLineStateRecord,
   QuestUserHeaderRecord,
+  ReportCardRecord,
 } from '../../../services/quests/src/state/QuestStateRecord.js';
 import type { Clock } from '../../../services/quests/src/util/Clock.js';
 import type { IdGenerator } from '../../../services/quests/src/util/IdGenerator.js';
@@ -60,6 +61,7 @@ export class InMemoryQuestRepository implements QuestRepository {
   public readonly headers: Map<string, QuestUserHeaderRecord> = new Map();
   public readonly lines: Map<string, QuestLineStateRecord> = new Map();
   public readonly processed: Map<string, readonly DeferredEventRecord[]> = new Map();
+  public readonly reportCards: Map<string, ReportCardRecord> = new Map();
 
   private key(userId: string, questLineId: string): string {
     return `${userId}#${questLineId}`;
@@ -76,6 +78,14 @@ export class InMemoryQuestRepository implements QuestRepository {
   public async listLines(userId: string): Promise<readonly QuestLineStateRecord[]> {
     const out: QuestLineStateRecord[] = [];
     for (const [k, v] of this.lines) {
+      if (k.startsWith(`${userId}#`)) out.push(v);
+    }
+    return out;
+  }
+
+  public async listReportCards(userId: string): Promise<readonly ReportCardRecord[]> {
+    const out: ReportCardRecord[] = [];
+    for (const [k, v] of this.reportCards) {
       if (k.startsWith(`${userId}#`)) out.push(v);
     }
     return out;
@@ -109,6 +119,12 @@ export class InMemoryQuestRepository implements QuestRepository {
     this.headers.set(write.header.userId, write.header);
     this.lines.set(lineKey, write.line);
     this.processed.set(processedKey, write.deferredEvents);
+    for (const card of write.reportCards ?? []) {
+      const cardKey = `${card.userId}#${card.questLineId}#${card.stageId}`;
+      if (!this.reportCards.has(cardKey)) {
+        this.reportCards.set(cardKey, card);
+      }
+    }
     return { kind: 'applied' };
   }
 
