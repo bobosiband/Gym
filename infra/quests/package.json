@@ -1,0 +1,27 @@
+{
+  "name": "@gym/infra-quests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AWS CDK app for services/quests. Lambdas behind HTTP API Gateway, one DynamoDB table, EventBridge rule for workout.logged.v1.",
+  "scripts": {
+    "lint": "eslint bin lib --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "synth": "cdk synth --app \"npx tsx bin/quests.ts\"",
+    "diff": "cdk diff --app \"npx tsx bin/quests.ts\"",
+    "deploy": "cdk deploy --require-approval never --app \"npx tsx bin/quests.ts\""
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.158.0",
+    "constructs": "^10.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "aws-cdk": "^2.158.0",
+    "esbuild": "^0.24.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.9"
+  }
+}

@@ -110,12 +110,22 @@ Every service listed below is a bounded context. Each owns its own data store an
 
 #### services/achievements (Stage 3)
 
-- **Purpose.** Badges and daily quests.
+- **Purpose.** Badges and stage badges from the quests service.
 - **Proposed language.** TypeScript (pending owner approval).
 - **Infra.** Cloudflare Worker.
 - **Data store.** Cloudflare D1.
-- **Events in.** `workout.logged`, `progress.level_up`.
+- **Events in.** `workout.logged`, `progress.level_up`, `quest.stage_completed.v1`.
 - **Events out.** None (Stage 3 scope). May emit `achievement.awarded` in a later stage.
+
+#### services/quests (Stage 3)
+
+- **Purpose.** Duolingo-style quest line (Kindergarten, Primary, High school, Bachelor's). Grades have daily push-up and set targets; two good weeks in a row promote the user to the next grade; finishing the last grade of a stage emits a stage-completed event that drives a badge.
+- **Language.** TypeScript.
+- **Infra.** AWS Lambda behind an HTTP API Gateway, DynamoDB on demand, shared `gym-events` EventBridge bus, SSM Parameter Store.
+- **Data store.** One DynamoDB table (header row, one line row per quest line, one processed-event row per consumed event id).
+- **Events in.** `workout.logged.v1`.
+- **Events out.** `quest.day_completed.v1`, `quest.week_completed.v1`, `quest.stage_completed.v1`.
+- **Rules.** Daily target is the integer half-and-half rule `pushups*dailySets + sets*dailyPushups >= dailyPushups*dailySets`. Writes go through `TransactWriteItems` with a per-row `version` guard; conflicts retry; duplicate events replay stored deferred events. See `services/quests/README.md` for the extension guide (second degree, master's, PhD, new quest line).
 
 #### services/planner (Stage 4)
 

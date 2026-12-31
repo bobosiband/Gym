@@ -1,0 +1,41 @@
+@startuml
+title Gym quests: workout.logged.v1 consumer
+
+skinparam shadowing false
+
+actor "EventBridge" as EB
+participant "workoutLoggedConsumerLambda" as L
+participant "QuestsService" as S
+participant "QuestLineCatalogue" as C
+participant "WorkoutKindRegistry" as K
+participant "HttpTimeZoneLookup" as TZ
+participant "DynamoQuestRepository" as R
+participant "EventBridgeEventPublisher" as P
+participant "EventBridge" as OUT
+
+EB -> L: workout.logged.v1
+L -> S: handleWorkoutLogged(event)
+loop up to MAX_WRITE_ATTEMPTS
+  S -> R: getHeader(userId)
+  S -> R: getLine(userId, activeQuestLineId)
+  S -> C: findGrade(line, stage, grade)
+  S -> K: find(event.kind)
+  S -> TZ: lookup(userId)
+  S -> S: rollMissedWeeks(...)
+  S -> S: decide day finish, weekJustPassed, promotion
+  S -> R: applyWorkout(transact write)
+  alt applied
+    S -> P: publish quest.day_completed.v1
+    S -> P: publish quest.week_completed.v1 (if week passed)
+    S -> P: publish quest.stage_completed.v1 (if stage finished)
+    P -> OUT: PutEvents
+  else alreadyProcessed
+    S -> P: re-publish stored deferredEvents
+    P -> OUT: PutEvents
+  else conflict
+    note right: retry
+  end
+end
+L --> EB: ok
+
+@enduml

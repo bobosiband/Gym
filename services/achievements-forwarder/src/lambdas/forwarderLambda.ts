@@ -2,11 +2,15 @@ import type { EventBridgeEvent } from 'aws-lambda';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 
+import { HttpTimeZoneLookup, type LookupFetch } from '@gym/sigv4-time-zone-lookup';
+
 import { EventForwarder, NonRetryableWorkerError } from '../forwarder/EventForwarder.js';
-import { HttpTimeZoneLookup, type LookupFetch } from '../forwarder/HttpTimeZoneLookup.js';
 import { SsmInternalKeyReader } from '../forwarder/SsmInternalKeyReader.js';
 
-type ForwarderDetailType = 'workout.logged.v1' | 'progress.level_up.v1';
+type ForwarderDetailType =
+  | 'workout.logged.v1'
+  | 'progress.level_up.v1'
+  | 'quest.stage_completed.v1';
 
 let cachedForwarder: EventForwarder | null = null;
 

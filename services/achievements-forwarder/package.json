@@ -12,8 +12,7 @@
   "dependencies": {
     "@aws-sdk/client-ssm": "^3.651.0",
     "@aws-sdk/credential-provider-node": "^3.700.0",
-    "@smithy/protocol-http": "^4.1.0",
-    "@smithy/signature-v4": "^4.1.0",
+    "@gym/sigv4-time-zone-lookup": "workspace:*",
     "@smithy/types": "^3.5.0"
   },
   "devDependencies": {

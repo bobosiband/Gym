@@ -29,14 +29,13 @@ export interface HttpTimeZoneLookupOptions {
 
 /**
  * Production {@link TimeZoneLookup} that signs a SigV4 GET to the
- * progress service's IAM-gated `/internal/progress/today/{userId}`
- * route. The forwarder's execution role has
- * `execute-api:Invoke` on exactly that route (granted by
- * `infra/achievements-forwarder`); no other principal does.
+ * progress service's `/internal/progress/today/{userId}` route. The
+ * caller's execution role must have `execute-api:Invoke` on exactly
+ * that route; no other principal does.
  *
  * Any failure (non-2xx, timeout, network drop, malformed body)
- * returns `null`: a missing timeZone must never stop the event
- * being forwarded. The achievements Worker falls back to UTC.
+ * returns `null`. The caller must not stop forwarding or scheduling
+ * because the zone could not be read.
  */
 export class HttpTimeZoneLookup implements TimeZoneLookup {
   private static readonly DEFAULT_TIMEOUT_MS = 2000;

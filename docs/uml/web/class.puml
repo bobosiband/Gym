@@ -111,7 +111,9 @@ package "apps/web/src" {
     class HomeScreen <<React>>
     class DailyTargetPanel <<React>>
     class RemindersPanel <<React>>
-    class BadgesPanel <<React>>
+    class BadgesPanel <<React>> {
+      - KIND_LABEL: Record<BadgeKind, string>
+    }
     class LogWorkoutScreen <<React>>
     class HistoryScreen <<React>>
     class NotFoundScreen <<React>>
