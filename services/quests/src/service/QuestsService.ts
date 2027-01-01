@@ -128,29 +128,27 @@ export class QuestsService {
       } else {
         const carriedToday =
           existing !== null ? QuestsService.findTodayProgress(existing, todayLocalDate) : null;
-        const alreadyFinishedToday = carriedToday?.finished ?? false;
+        const carriedDays: DayProgressRecord[] = [];
+        if (carriedToday !== null) {
+          const alreadyFinishedToday = carriedToday.finished;
+          carriedDays.push({
+            localDate: carriedToday.localDate,
+            pushups: carriedToday.pushups,
+            sets: carriedToday.sets,
+            finished: DayRule.isFinished(
+              { pushups: carriedToday.pushups, sets: carriedToday.sets },
+              grade
+            ),
+            bonusPaid: alreadyFinishedToday || carriedToday.bonusPaid,
+          });
+        }
         nextLine = {
           userId,
           questLineId: request.questLineId,
           stageId: request.stageId,
           gradeId: request.gradeId,
           weekStartLocalDate: todayLocalDate,
-          daysThisWeek:
-            carriedToday === null
-              ? []
-              : [
-                  {
-                    localDate: carriedToday.localDate,
-                    pushups: carriedToday.pushups,
-                    sets: carriedToday.sets,
-                    finished: DayRule.isFinished(
-                      { pushups: carriedToday.pushups, sets: carriedToday.sets },
-                      grade
-                    ),
-                    // Bonus already paid today cannot be paid again.
-                    bonusPaid: alreadyFinishedToday || carriedToday.bonusPaid,
-                  },
-                ],
+          daysThisWeek: carriedDays,
           goodWeeksInARow: 0,
           lastWeekPassed: false,
           stagesCompleted: existing?.stagesCompleted ?? [],
