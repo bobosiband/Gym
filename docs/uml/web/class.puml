@@ -65,6 +65,7 @@ package "apps/web/src" {
       + getLines(): Promise<GetQuestLinesResponse>
       + getMe(accessToken): Promise<GetQuestMeResponse>
       + setPosition(accessToken, request): Promise<PutPositionResponse>
+      + listReportCards(accessToken): Promise<ListReportCardsResponse>
     }
   }
 
