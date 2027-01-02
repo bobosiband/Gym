@@ -2,14 +2,11 @@ import { createHash, createHmac, type Hash as NodeHash, type Hmac as NodeHmac } 
 
 /**
  * Smithy-SignatureV4-compatible `Sha256` built on Node's built-in
- * `crypto` module. Mirrors the `@aws-crypto/sha256-js` constructor
- * interface so the signer can swap one for the other without any
- * other change.
+ * `crypto`.
  *
- * The AWS Crypto JS fallback pulls in a browser-shim buffer that
- * fails to resolve at ESM bundle time ("Dynamic require of 'buffer'
- * is not supported"). Node's built-in crypto has no such hazard and
- * is faster for a Lambda cold start.
+ * The AWS Crypto JS fallback pulls in a browser-shim buffer whose
+ * dynamic require fails at Lambda ESM cold start. Node's built-in
+ * crypto has no such hazard and is faster for a cold start.
  */
 export class NodeSha256 {
   private readonly hasher: NodeHash | NodeHmac;
@@ -46,7 +43,6 @@ export class NodeSha256 {
 
   public reset(): void {
     // Smithy never calls reset(); the SignatureV4 constructor creates
-    // a fresh instance per request. This method exists for interface
-    // compatibility only.
+    // a fresh instance per request.
   }
 }

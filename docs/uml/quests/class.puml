@@ -1,0 +1,125 @@
+@startuml
+title Gym quests: core classes (Stage 3)
+
+skinparam shadowing false
+
+package "services/quests/src" {
+  package "catalogue" {
+    class QuestLineCatalogue {
+      + list(): QuestLine[]
+      + find(id): QuestLine | null
+      + findStage(lineId, stageId): Stage | null
+      + findGrade(lineId, stageId, gradeId): Grade | null
+      + nextGradeInStage(lineId, stageId, gradeId): Grade | null
+      + {static} validate(lines): void
+    }
+    class DefaultQuestLineCatalogueFactory <<factory>> {
+      + {static} create(): QuestLineCatalogue
+    }
+    class SCHOOL_LINE <<data>>
+  }
+
+  package "rules" {
+    class DayRule <<utility>> {
+      + {static} isFinished(day, grade): boolean
+    }
+  }
+
+  package "work" {
+    interface WorkoutKindStrategy {
+      + translate(input): WorkContribution
+    }
+    class PushupStrategy
+    class GymSetStrategy
+    class WorkoutKindRegistry {
+      + find(kind): WorkoutKindStrategy | null
+    }
+    class DefaultWorkoutKindRegistryFactory <<factory>>
+  }
+
+  package "state" {
+    interface QuestRepository {
+      + getHeader(userId): Promise<QuestUserHeaderRecord | null>
+      + getLine(userId, lineId): Promise<QuestLineStateRecord | null>
+      + listLines(userId): Promise<QuestLineStateRecord[]>
+      + applyWorkout(write): Promise<QuestWriteOutcome>
+      + putHeaderAndLine(header, line): Promise<QuestWriteOutcome>
+    }
+    class DynamoQuestRepository
+    class QuestLineStateRecord <<record>>
+    class QuestUserHeaderRecord <<record>>
+    class DayProgressRecord <<record>>
+    class DeferredEventRecord <<record>>
+  }
+
+  package "events" {
+    interface EventPublisher
+    class EventBridgeEventPublisher
+  }
+
+  package "tokens" {
+    interface JwtVerifier
+    class JwksJwtVerifier
+  }
+
+  package "service" {
+    class QuestsService {
+      + getLines(): Promise<GetQuestLinesResponse>
+      + getMe(userId): Promise<QuestMe>
+      + setPosition(userId, request): Promise<QuestMe>
+      + handleWorkoutLogged(event): Promise<void>
+    }
+    class QuestsServiceError <<error>>
+    class QuestsRuntimeFactory <<factory>>
+  }
+
+  package "handlers" {
+    class HealthHandler <<utility>>
+    class GetLinesHandler
+    class GetMeHandler
+    class PutPositionHandler
+    class WorkoutLoggedConsumer
+  }
+
+  package "http" {
+    class ApiErrors <<utility>>
+    class ApiResponder <<utility>>
+  }
+}
+
+package "packages/sigv4-time-zone-lookup" {
+  interface TimeZoneLookup
+  class HttpTimeZoneLookup
+}
+
+DefaultQuestLineCatalogueFactory --> QuestLineCatalogue
+DefaultQuestLineCatalogueFactory ..> SCHOOL_LINE
+
+PushupStrategy ..|> WorkoutKindStrategy
+GymSetStrategy ..|> WorkoutKindStrategy
+WorkoutKindRegistry --> WorkoutKindStrategy
+DefaultWorkoutKindRegistryFactory --> WorkoutKindRegistry
+
+DynamoQuestRepository ..|> QuestRepository
+EventBridgeEventPublisher ..|> EventPublisher
+HttpTimeZoneLookup ..|> TimeZoneLookup
+JwksJwtVerifier ..|> JwtVerifier
+
+QuestsService --> QuestRepository
+QuestsService --> QuestLineCatalogue
+QuestsService --> WorkoutKindRegistry
+QuestsService --> EventPublisher
+QuestsService --> TimeZoneLookup
+QuestsService ..> DayRule
+
+GetLinesHandler --> QuestsService
+GetMeHandler --> QuestsService
+PutPositionHandler --> QuestsService
+WorkoutLoggedConsumer --> QuestsService
+
+QuestsRuntimeFactory --> QuestsService
+QuestsRuntimeFactory --> DynamoQuestRepository
+QuestsRuntimeFactory --> EventBridgeEventPublisher
+QuestsRuntimeFactory --> HttpTimeZoneLookup
+
+@enduml

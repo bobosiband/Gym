@@ -13,6 +13,7 @@ const KIND_LABEL: Record<AchievementsApi.BadgeKind, string> = {
   totalReps: 'Total reps',
   daysInARow: 'Days in a row',
   level: 'Level',
+  stage: 'School',
 };
 
 /**

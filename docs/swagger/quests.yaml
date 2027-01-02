@@ -1,0 +1,198 @@
+openapi: 3.1.0
+info:
+  title: Gym Quests API
+  version: '1.0'
+  description: |
+    HTTP surface for `services/quests`. The read side lists the quest
+    catalogue and the authenticated user's current state; the write
+    side moves the user to a different stage or grade. The service
+    also consumes `workout.logged.v1` off EventBridge and emits
+    `quest.day_completed.v1`, `quest.week_completed.v1` and
+    `quest.stage_completed.v1`; event wiring is in
+    `infra/quests`, not on this API.
+servers:
+  - url: https://quests.example.gym
+    description: Production API (actual URL comes from the CDK output)
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Grade:
+      type: object
+      additionalProperties: false
+      required: [id, title, dailyPushups, dailySets]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        dailyPushups: { type: integer, minimum: 0 }
+        dailySets: { type: integer, minimum: 0 }
+    Stage:
+      type: object
+      additionalProperties: false
+      required: [id, title, daysPerWeek, dailyBonusGains, badgeId, graduation, nextStageIds, grades]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        daysPerWeek: { type: integer, minimum: 1, maximum: 7 }
+        dailyBonusGains: { type: integer, minimum: 0 }
+        badgeId: { type: string }
+        graduation: { type: boolean }
+        nextStageIds:
+          type: array
+          items: { type: string }
+        grades:
+          type: array
+          items: { $ref: '#/components/schemas/Grade' }
+    QuestLine:
+      type: object
+      additionalProperties: false
+      required: [id, title, stages]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        stages:
+          type: array
+          items: { $ref: '#/components/schemas/Stage' }
+    QuestMe:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          userId,
+          timeZone,
+          status,
+          questLineId,
+          stageId,
+          gradeId,
+          goodWeeksInARow,
+          daysThisWeek,
+          daysNeeded,
+          weekEndsLocalDate,
+          lastWeekPassed,
+          pushupsToday,
+          setsToday,
+          dailyPushups,
+          dailySets,
+          stagesCompleted,
+          nextStageChoices,
+        ]
+      properties:
+        userId: { type: string }
+        timeZone: { type: string }
+        status:
+          type: string
+          enum: [notStarted, active, waitingForNextWeek, choosingNextStage, finishedLine]
+        questLineId: { type: [string, 'null'] }
+        stageId: { type: [string, 'null'] }
+        gradeId: { type: [string, 'null'] }
+        goodWeeksInARow: { type: integer, minimum: 0 }
+        daysThisWeek: { type: integer, minimum: 0 }
+        daysNeeded: { type: integer, minimum: 0 }
+        weekEndsLocalDate: { type: [string, 'null'], format: date }
+        lastWeekPassed: { type: boolean }
+        pushupsToday: { type: integer, minimum: 0 }
+        setsToday: { type: integer, minimum: 0 }
+        dailyPushups: { type: integer, minimum: 0 }
+        dailySets: { type: integer, minimum: 0 }
+        stagesCompleted:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [questLineId, stageId, completedAt]
+            properties:
+              questLineId: { type: string }
+              stageId: { type: string }
+              completedAt: { type: string, format: date-time }
+        nextStageChoices:
+          type: array
+          items: { type: string }
+    PutPositionRequest:
+      type: object
+      additionalProperties: false
+      required: [questLineId, stageId, gradeId]
+      properties:
+        questLineId: { type: string }
+        stageId: { type: string }
+        gradeId: { type: string }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [BAD_REQUEST, NOT_FOUND, UNAUTHORIZED, CONFLICT, INTERNAL]
+        message: { type: string }
+paths:
+  /health:
+    get:
+      summary: Liveness
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+  /quests/lines:
+    get:
+      summary: List the quest line catalogue
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    items: { $ref: '#/components/schemas/QuestLine' }
+  /quests/me:
+    get:
+      summary: Current state for the signed-in user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestMe' }
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /quests/me/position:
+    put:
+      summary: Move the signed-in user to a new stage or grade
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PutPositionRequest' }
+      responses:
+        '200':
+          description: updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestMe' }
+        '400':
+          description: unknown line, stage or grade
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

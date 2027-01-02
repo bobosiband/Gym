@@ -21,6 +21,9 @@ package "services/achievements-forwarder/src/forwarder" {
     + detail: unknown
     note right: workout.logged.v1, progress.level_up.v1, quest.stage_completed.v1
   }
+}
+
+package "packages/sigv4-time-zone-lookup" {
   interface TimeZoneLookup {
     + lookup(userId): Promise<string | null>
   }

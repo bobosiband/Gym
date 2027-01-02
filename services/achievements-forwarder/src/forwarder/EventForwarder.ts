@@ -1,6 +1,6 @@
 import type { ForwardableEvent } from './ForwardableEvent.js';
 import { FORWARDABLE_DETAIL_TYPES } from './ForwardableEvent.js';
-import type { TimeZoneLookup } from './TimeZoneLookup.js';
+import type { TimeZoneLookup } from '@gym/sigv4-time-zone-lookup';
 
 /**
  * Minimal fetch interface the forwarder depends on. Mirrors the real
