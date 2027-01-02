@@ -17,7 +17,7 @@ export const QUEST_DAY_COMPLETED_V1_DETAIL_TYPE = 'quest.day_completed.v1';
 
 export const questDayCompletedV1Schema = z
   .object({
-    eventId: z.string().uuid(),
+    eventId: z.string().min(1).max(128),
     userId: z.string().min(1).max(128),
     questLineId: z.string().min(1).max(64),
     stageId: z.string().min(1).max(64),
