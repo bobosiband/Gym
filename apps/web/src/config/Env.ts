@@ -21,6 +21,7 @@ export class Env {
   public readonly progressApiUrl: string | null;
   public readonly remindersApiUrl: string | null;
   public readonly achievementsApiUrl: string | null;
+  public readonly questsApiUrl: string | null;
 
   private constructor(input: {
     authApiUrl: string;
@@ -32,6 +33,7 @@ export class Env {
     progressApiUrl: string | null;
     remindersApiUrl: string | null;
     achievementsApiUrl: string | null;
+    questsApiUrl: string | null;
   }) {
     this.authApiUrl = input.authApiUrl;
     this.authJwksUrl = input.authJwksUrl;
@@ -42,6 +44,7 @@ export class Env {
     this.progressApiUrl = input.progressApiUrl;
     this.remindersApiUrl = input.remindersApiUrl;
     this.achievementsApiUrl = input.achievementsApiUrl;
+    this.questsApiUrl = input.questsApiUrl;
     Object.freeze(this);
   }
 
@@ -86,6 +89,7 @@ export class Env {
       progressApiUrl: Env.optionalUrl(source['VITE_PROGRESS_API_URL']),
       remindersApiUrl: Env.optionalUrl(source['VITE_REMINDERS_API_URL']),
       achievementsApiUrl: Env.optionalUrl(source['VITE_ACHIEVEMENTS_API_URL']),
+      questsApiUrl: Env.optionalUrl(source['VITE_QUESTS_API_URL']),
     });
   }
 

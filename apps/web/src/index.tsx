@@ -7,6 +7,7 @@ import { CatalogueApiClient } from './api/CatalogueApiClient.js';
 import { FetchHttpClient } from './api/FetchHttpClient.js';
 import { LoggingApiClient } from './api/LoggingApiClient.js';
 import { ProgressApiClient } from './api/ProgressApiClient.js';
+import { QuestsApiClient } from './api/QuestsApiClient.js';
 import { RemindersApiClient } from './api/RemindersApiClient.js';
 import { App } from './app/App.js';
 import { AppContext } from './app/AppContext.js';
@@ -40,6 +41,7 @@ function main(): void {
     env.achievementsApiUrl !== null
       ? new AchievementsApiClient(http, env.achievementsApiUrl)
       : null;
+  const questsApi = env.questsApiUrl !== null ? new QuestsApiClient(http, env.questsApiUrl) : null;
   const tokenStore = new TokenStore(window.localStorage);
   const session = new SessionManager(tokenStore, authApi);
   const authorized = new AuthorizedRequest(session);
@@ -54,6 +56,7 @@ function main(): void {
     progressApi,
     remindersApi,
     achievementsApi,
+    questsApi,
     session,
     authorized,
     navigator,

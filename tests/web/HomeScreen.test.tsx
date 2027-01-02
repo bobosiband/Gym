@@ -57,6 +57,7 @@ function buildDeps(overrides: Partial<AppDependencies>): AppDependencies {
     progressApi: null,
     remindersApi: null,
     achievementsApi: null,
+    questsApi: null,
     session,
     authorized,
     navigator: new Navigator(window),

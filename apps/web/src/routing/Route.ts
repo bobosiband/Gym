@@ -16,6 +16,7 @@ export type RouteName =
   | 'resetPassword'
   | 'logWorkout'
   | 'history'
+  | 'school'
   | 'notFound';
 
 /**

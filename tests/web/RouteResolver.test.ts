@@ -36,4 +36,8 @@ describe('RouteResolver', () => {
   it('falls back to notFound for unknown paths', () => {
     expect(resolver.resolve('/anything-else', '').name).toBe('notFound');
   });
+
+  it('resolves /school to the school route', () => {
+    expect(resolver.resolve('/school', '').name).toBe('school');
+  });
 });

@@ -9,13 +9,14 @@ import { LoginScreen } from '../screens/LoginScreen.js';
 import { NotFoundScreen } from '../screens/NotFoundScreen.js';
 import { RegisterScreen } from '../screens/RegisterScreen.js';
 import { ResetPasswordScreen } from '../screens/ResetPasswordScreen.js';
+import { SchoolScreen } from '../screens/SchoolScreen.js';
 import { VerifyEmailConfirmScreen } from '../screens/VerifyEmailConfirmScreen.js';
 import { VerifyEmailNoticeScreen } from '../screens/VerifyEmailNoticeScreen.js';
 import type { Route } from '../routing/Route.js';
 import { RouteResolver } from '../routing/RouteResolver.js';
 import { useAppDependencies } from './AppContext.js';
 
-const PROTECTED_ROUTES = new Set<Route['name']>(['home', 'logWorkout', 'history']);
+const PROTECTED_ROUTES = new Set<Route['name']>(['home', 'logWorkout', 'history', 'school']);
 const AUTH_ROUTES = new Set<Route['name']>([
   'login',
   'register',
@@ -108,6 +109,8 @@ function renderRoute(route: Route): JSX.Element {
       return <LogWorkoutScreen />;
     case 'history':
       return <HistoryScreen />;
+    case 'school':
+      return <SchoolScreen />;
     case 'notFound':
     default:
       return <NotFoundScreen />;
