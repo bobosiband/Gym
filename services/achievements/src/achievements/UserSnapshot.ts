@@ -13,6 +13,13 @@ export interface UserSnapshot {
   readonly totalReps: number;
   readonly highestLevel: number;
   readonly activeDays: readonly string[];
+  /**
+   * Compound ids of every quest stage this user has completed, in
+   * the shape `{questLineId}:{stageId}`. Used by
+   * `StageCompletedBadgeRule` to award a one-time badge per stage;
+   * the list is deduped and append-only.
+   */
+  readonly completedStages: readonly string[];
   readonly updatedAt: string;
 }
 

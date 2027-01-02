@@ -2,7 +2,11 @@ import {
   ACHIEVEMENT_UNLOCKED_V1_DETAIL_TYPE,
   type AchievementUnlockedV1,
 } from '@gym/contracts/events/achievementUnlocked.v1';
-import type { ProgressLevelUpV1Event, WorkoutLoggedV1Event } from '@gym/contracts';
+import type {
+  ProgressLevelUpV1Event,
+  QuestStageCompletedV1Event,
+  WorkoutLoggedV1Event,
+} from '@gym/contracts';
 
 import type { BadgeRegistry } from '../badges/BadgeRegistry.js';
 import type { EventPublisher } from '../events/EventPublisher.js';
@@ -107,6 +111,33 @@ export class AchievementService {
     return this.evaluateBadges(nextSnapshot);
   }
 
+  /**
+   * Consume a `quest.stage_completed.v1`. Appends the compound id
+   * `{questLineId}:{stageId}` to the snapshot's completed-stages
+   * list (deduped) so the matching `StageCompletedBadgeRule` row
+   * unlocks on the next evaluation. Idempotent on eventId.
+   */
+  public async handleQuestStageCompleted(
+    event: QuestStageCompletedV1Event.QuestStageCompletedV1
+  ): Promise<readonly AchievementRecord[]> {
+    const claimed = await this.deps.processed.tryClaim(event.eventId);
+    if (!claimed) {
+      return [];
+    }
+    const snapshot = await this.ensureSnapshot(event.userId);
+    const key = `${event.questLineId}:${event.stageId}`;
+    const alreadyPresent = snapshot.completedStages.includes(key);
+    const nextSnapshot: UserSnapshot = {
+      ...snapshot,
+      completedStages: alreadyPresent
+        ? snapshot.completedStages
+        : [...snapshot.completedStages, key],
+      updatedAt: this.deps.clock.nowIso(),
+    };
+    await this.deps.repo.putSnapshot(nextSnapshot);
+    return this.evaluateBadges(nextSnapshot);
+  }
+
   private async ensureSnapshot(userId: string): Promise<UserSnapshot> {
     const existing = await this.deps.repo.getSnapshot(userId);
     if (existing !== null) {
@@ -118,6 +149,7 @@ export class AchievementService {
       totalReps: 0,
       highestLevel: 1,
       activeDays: [],
+      completedStages: [],
       updatedAt: this.deps.clock.nowIso(),
     };
     await this.deps.repo.putSnapshot(fresh);

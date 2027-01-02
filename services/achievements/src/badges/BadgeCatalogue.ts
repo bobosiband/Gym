@@ -1,6 +1,7 @@
 import type { BadgeRule } from './BadgeRule.js';
 import { DaysInARowBadgeRule } from './DaysInARowBadgeRule.js';
 import { LevelReachedBadgeRule } from './LevelReachedBadgeRule.js';
+import { StageCompletedBadgeRule } from './StageCompletedBadgeRule.js';
 import { TotalRepsBadgeRule } from './TotalRepsBadgeRule.js';
 import { WorkoutsLoggedBadgeRule } from './WorkoutsLoggedBadgeRule.js';
 
@@ -9,7 +10,7 @@ import { WorkoutsLoggedBadgeRule } from './WorkoutsLoggedBadgeRule.js';
  * `GET /achievements/catalogue` response so clients can render the
  * "next to earn" tile per type without hard-coding anything.
  */
-export type BadgeKind = 'workouts' | 'totalReps' | 'daysInARow' | 'level';
+export type BadgeKind = 'workouts' | 'totalReps' | 'daysInARow' | 'level' | 'stage';
 
 export interface BadgeCatalogueEntry {
   readonly rule: BadgeRule;
@@ -170,6 +171,42 @@ export const BADGE_CATALOGUE: readonly BadgeCatalogueEntry[] = [
       badgeId: 'level-20',
       name: 'Top shelf',
       description: 'Reached level 20.',
+    })
+  ),
+  entry(
+    'stage',
+    1,
+    new StageCompletedBadgeRule('school', 'kindergarten', {
+      badgeId: 'stage-kindergarten',
+      name: 'Kindergarten graduate',
+      description: 'Finished kindergarten in the school quest line.',
+    })
+  ),
+  entry(
+    'stage',
+    2,
+    new StageCompletedBadgeRule('school', 'primary', {
+      badgeId: 'stage-primary',
+      name: 'Primary school graduate',
+      description: 'Finished primary school in the school quest line.',
+    })
+  ),
+  entry(
+    'stage',
+    3,
+    new StageCompletedBadgeRule('school', 'high-school', {
+      badgeId: 'stage-high-school',
+      name: 'High school graduate',
+      description: 'Finished high school in the school quest line.',
+    })
+  ),
+  entry(
+    'stage',
+    4,
+    new StageCompletedBadgeRule('school', 'bachelor', {
+      badgeId: 'stage-bachelor',
+      name: 'Cap and gown',
+      description: "Graduated the bachelor's degree in the school quest line.",
     })
   ),
 ];

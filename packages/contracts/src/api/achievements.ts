@@ -62,7 +62,7 @@ export type ListAchievementsResponse = z.infer<typeof listAchievementsResponseSc
  * Kinds a `BadgeRule` can belong to. Clients use this to group
  * badges and render a "next badge of this kind" tile.
  */
-export const badgeKindSchema = z.enum(['workouts', 'totalReps', 'daysInARow', 'level']);
+export const badgeKindSchema = z.enum(['workouts', 'totalReps', 'daysInARow', 'level', 'stage']);
 export type BadgeKind = z.infer<typeof badgeKindSchema>;
 
 /**

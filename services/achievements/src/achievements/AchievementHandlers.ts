@@ -5,6 +5,7 @@ import {
   listAchievementsResponseSchema,
 } from '@gym/contracts/api/achievements';
 import { progressLevelUpV1Schema } from '@gym/contracts/events/progressLevelUp.v1';
+import { questStageCompletedV1Schema } from '@gym/contracts/events/questStageCompleted.v1';
 import { workoutLoggedV1Schema } from '@gym/contracts/events/workoutLogged.v1';
 import { z } from 'zod';
 
@@ -17,7 +18,8 @@ import type { Env } from '../Env.js';
 
 const MAX_BODY_BYTES = 8 * 1024;
 
-const EVENT_ENVELOPE_PATTERN = /^(workout\.logged\.v1|progress\.level_up\.v1)$/;
+const EVENT_ENVELOPE_PATTERN =
+  /^(workout\.logged\.v1|progress\.level_up\.v1|quest\.stage_completed\.v1)$/;
 
 /** Minimal subset of an EventBridge envelope we accept at the webhook. */
 interface EventEnvelope {
@@ -91,12 +93,18 @@ export class AchievementHandlers {
         }
         const timeZone = AchievementHandlers.readOptionalTimeZone(envelope.detail);
         await this.service.handleWorkoutLogged(detail.data, timeZone);
-      } else {
+      } else if (envelope.detailType === 'progress.level_up.v1') {
         const detail = progressLevelUpV1Schema.safeParse(envelope.detail);
         if (!detail.success) {
           return ApiErrors.badRequest('invalid progress.level_up.v1 detail');
         }
         await this.service.handleProgressLevelUp(detail.data);
+      } else {
+        const detail = questStageCompletedV1Schema.safeParse(envelope.detail);
+        if (!detail.success) {
+          return ApiErrors.badRequest('invalid quest.stage_completed.v1 detail');
+        }
+        await this.service.handleQuestStageCompleted(detail.data);
       }
     } catch (err) {
       console.error('achievements: event handler failed', err);

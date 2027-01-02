@@ -4,6 +4,7 @@ import { BADGE_CATALOGUE } from '../../services/achievements/src/badges/BadgeCat
 import { DaysInARowBadgeRule } from '../../services/achievements/src/badges/DaysInARowBadgeRule.js';
 import { DefaultBadgeRegistryFactory } from '../../services/achievements/src/badges/DefaultBadgeRegistryFactory.js';
 import { LevelReachedBadgeRule } from '../../services/achievements/src/badges/LevelReachedBadgeRule.js';
+import { StageCompletedBadgeRule } from '../../services/achievements/src/badges/StageCompletedBadgeRule.js';
 import { TotalRepsBadgeRule } from '../../services/achievements/src/badges/TotalRepsBadgeRule.js';
 import { WorkoutsLoggedBadgeRule } from '../../services/achievements/src/badges/WorkoutsLoggedBadgeRule.js';
 import type { UserSnapshot } from '../../services/achievements/src/achievements/UserSnapshot.js';
@@ -15,6 +16,7 @@ function snapshot(partial: Partial<UserSnapshot>): UserSnapshot {
     totalReps: 0,
     highestLevel: 1,
     activeDays: [],
+    completedStages: [],
     updatedAt: '2026-11-02T00:00:00',
     ...partial,
   };
@@ -72,6 +74,31 @@ describe('DaysInARowBadgeRule', () => {
 
   it('rejects a threshold above the 60-day history window', () => {
     expect(() => new DaysInARowBadgeRule(61, metadata)).toThrow(/60-day history window/);
+  });
+});
+
+describe('StageCompletedBadgeRule', () => {
+  const metadata = {
+    badgeId: 'stage-kindergarten',
+    name: 'Kindergarten graduate',
+    description: 'Finished kindergarten.',
+  };
+
+  it('unlocks when the compound id is in the snapshot', () => {
+    const rule = new StageCompletedBadgeRule('school', 'kindergarten', metadata);
+    expect(rule.shouldUnlock(snapshot({ completedStages: ['school:kindergarten'] }))).toBe(true);
+  });
+
+  it('does not unlock for a different line or stage', () => {
+    const rule = new StageCompletedBadgeRule('school', 'kindergarten', metadata);
+    expect(rule.shouldUnlock(snapshot({ completedStages: ['other:kindergarten'] }))).toBe(false);
+    expect(rule.shouldUnlock(snapshot({ completedStages: ['school:bachelor'] }))).toBe(false);
+    expect(rule.shouldUnlock(snapshot({ completedStages: [] }))).toBe(false);
+  });
+
+  it('rejects an empty questLineId or stageId at construction', () => {
+    expect(() => new StageCompletedBadgeRule('', 'kindergarten', metadata)).toThrow();
+    expect(() => new StageCompletedBadgeRule('school', '', metadata)).toThrow();
   });
 });
 

@@ -109,6 +109,18 @@ export class ProgressStack extends Stack {
       commonEnvironment,
       serviceRoot
     );
+    const questDayCompletedConsumer = this.buildLambda(
+      'QuestDayCompletedConsumerLambda',
+      'questDayCompletedConsumerLambda',
+      commonEnvironment,
+      serviceRoot
+    );
+    const questWeekCompletedConsumer = this.buildLambda(
+      'QuestWeekCompletedConsumerLambda',
+      'questWeekCompletedConsumerLambda',
+      commonEnvironment,
+      serviceRoot
+    );
     const health = this.buildLambda('HealthLambda', 'healthLambda', {}, serviceRoot);
 
     stateTable.grantReadWriteData(getProgress);
@@ -117,7 +129,11 @@ export class ProgressStack extends Stack {
     stateTable.grantReadWriteData(getToday);
     stateTable.grantReadWriteData(getInternalToday);
     stateTable.grantReadWriteData(workoutLoggedConsumer);
+    stateTable.grantReadWriteData(questDayCompletedConsumer);
+    stateTable.grantReadWriteData(questWeekCompletedConsumer);
     processedEventTable.grantReadWriteData(workoutLoggedConsumer);
+    processedEventTable.grantReadWriteData(questDayCompletedConsumer);
+    processedEventTable.grantReadWriteData(questWeekCompletedConsumer);
 
     const ssmReaders: readonly IFunction[] = [
       getProgress,
@@ -125,6 +141,8 @@ export class ProgressStack extends Stack {
       setDailyTarget,
       getToday,
       workoutLoggedConsumer,
+      questDayCompletedConsumer,
+      questWeekCompletedConsumer,
     ];
     for (const fn of ssmReaders) {
       this.grantSsmReadAccess(fn, 'gym/progress/*');
@@ -132,6 +150,7 @@ export class ProgressStack extends Stack {
     }
 
     eventBus.grantPutEventsTo(workoutLoggedConsumer);
+    eventBus.grantPutEventsTo(questDayCompletedConsumer);
 
     new Rule(this, 'WorkoutLoggedRule', {
       eventBus,
@@ -139,6 +158,24 @@ export class ProgressStack extends Stack {
         detailType: ['workout.logged.v1'],
       },
       targets: [new LambdaFunction(workoutLoggedConsumer, { retryAttempts: 2 })],
+    });
+
+    new Rule(this, 'QuestDayCompletedRule', {
+      eventBus,
+      eventPattern: {
+        detailType: ['quest.day_completed.v1'],
+        source: ['gym.quests'],
+      },
+      targets: [new LambdaFunction(questDayCompletedConsumer, { retryAttempts: 2 })],
+    });
+
+    new Rule(this, 'QuestWeekCompletedRule', {
+      eventBus,
+      eventPattern: {
+        detailType: ['quest.week_completed.v1'],
+        source: ['gym.quests'],
+      },
+      targets: [new LambdaFunction(questWeekCompletedConsumer, { retryAttempts: 2 })],
     });
 
     const api = this.buildHttpApi(appOrigins);

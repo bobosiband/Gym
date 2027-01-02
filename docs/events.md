@@ -57,6 +57,30 @@ Any change to an event schema is a **breaking change** and needs explicit owner 
 - **Schema.** `packages/contracts/src/events/streakFrozen.v1.ts`.
 - **Payload.** `eventId` (UUID), `userId`, `streakDaysAfter`, `missedDays`, `remainingFreezes`, `occurredAt`.
 
+### quest.day_completed.v1
+
+- **Emitted by.** `services/quests`
+- **Emitted when.** A user first finishes their current grade's daily work on a local date. Idempotent on `(userId, localDate, questLineId)`; the service writes the dedupe row atomically with its own state.
+- **Consumed by.** `services/progress` (adds the bonus gains and marks the day active for the streak). Reserved for `services/achievements` for stage-roll-up stats later.
+- **Schema.** `packages/contracts/src/events/questDayCompleted.v1.ts`.
+- **Payload.** `eventId` (UUID), `userId`, `questLineId`, `stageId`, `gradeId`, `localDate`, `bonusGains` (0-1000), `occurredAt`.
+
+### quest.week_completed.v1
+
+- **Emitted by.** `services/quests`
+- **Emitted when.** A user reaches the days-per-week target inside the current 7-day window.
+- **Consumed by.** `services/progress` (grants freezes up to the service cap).
+- **Schema.** `packages/contracts/src/events/questWeekCompleted.v1.ts`.
+- **Payload.** `eventId`, `userId`, `questLineId`, `stageId`, `gradeId`, `weekStartLocalDate`, `freezesGranted` (0-4), `occurredAt`.
+
+### quest.stage_completed.v1
+
+- **Emitted by.** `services/quests`
+- **Emitted when.** A user finishes the last grade of a stage. `graduation` is `true` only when the stage is the primary end of the line (today the bachelor's degree).
+- **Consumed by.** `services/achievements` via the forwarder: the matching `StageCompletedBadgeRule` row unlocks a stage badge once.
+- **Schema.** `packages/contracts/src/events/questStageCompleted.v1.ts`.
+- **Payload.** `eventId`, `userId`, `questLineId`, `stageId`, `graduation`, `occurredAt`.
+
 ## Reserved event names
 
 Reserve the following names so later contributors do not use them for unrelated purposes:

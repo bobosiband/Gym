@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { Env } from '../../services/achievements/src/Env.js';
 import schema0001 from '../../services/achievements/migrations/0001_initial.sql?raw';
+import schema0002 from '../../services/achievements/migrations/0002_completed_stages.sql?raw';
 
 declare module 'cloudflare:test' {
   interface ProvidedEnv extends Env {}
@@ -27,6 +28,7 @@ async function applySql(sql: string): Promise<void> {
 
 beforeAll(async () => {
   await applySql(schema0001);
+  await applySql(schema0002);
 });
 
 describe('AchievementsWorker /health', () => {
