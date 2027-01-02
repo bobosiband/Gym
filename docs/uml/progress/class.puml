@@ -35,7 +35,9 @@ package "services/progress/src" {
       + applyWorkout(write): Promise<ProgressWriteOutcome>
       + putState(current, next): Promise<ProgressWriteOutcome>
     }
-    class DynamoProgressRepository <<TransactWrite>>
+    class DynamoProgressRepository <<TransactWrite>> {
+      note right: Put items omit ExpressionAttributeValues when the version condition has no placeholders (attribute_not_exists path).
+    }
     class XpRules <<utility>>
     class StreakRules <<utility>>
     class FreezeRules <<utility>>

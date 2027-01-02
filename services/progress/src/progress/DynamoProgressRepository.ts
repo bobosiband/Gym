@@ -93,7 +93,9 @@ export class DynamoProgressRepository implements ProgressRepository {
                 TableName: this.stateTableName,
                 Item: DynamoProgressRepository.toStateItem(write.state),
                 ConditionExpression: stateCondition.expression,
-                ExpressionAttributeValues: stateCondition.values,
+                ...(Object.keys(stateCondition.values).length === 0
+                  ? {}
+                  : { ExpressionAttributeValues: stateCondition.values }),
                 ...(stateCondition.names === undefined
                   ? {}
                   : { ExpressionAttributeNames: stateCondition.names }),
@@ -104,7 +106,9 @@ export class DynamoProgressRepository implements ProgressRepository {
                 TableName: this.stateTableName,
                 Item: DynamoProgressRepository.toSummaryItem(write.summary),
                 ConditionExpression: summaryCondition.expression,
-                ExpressionAttributeValues: summaryCondition.values,
+                ...(Object.keys(summaryCondition.values).length === 0
+                  ? {}
+                  : { ExpressionAttributeValues: summaryCondition.values }),
                 ...(summaryCondition.names === undefined
                   ? {}
                   : { ExpressionAttributeNames: summaryCondition.names }),
@@ -144,7 +148,9 @@ export class DynamoProgressRepository implements ProgressRepository {
                 TableName: this.stateTableName,
                 Item: DynamoProgressRepository.toStateItem(next),
                 ConditionExpression: condition.expression,
-                ExpressionAttributeValues: condition.values,
+                ...(Object.keys(condition.values).length === 0
+                  ? {}
+                  : { ExpressionAttributeValues: condition.values }),
                 ...(condition.names === undefined
                   ? {}
                   : { ExpressionAttributeNames: condition.names }),
