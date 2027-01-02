@@ -5,7 +5,7 @@ export interface Clock {
 
 export class SystemClock implements Clock {
   public nowIso(): string {
-    return new Date().toISOString().replace(/\.\d+Z$/, '');
+    return new Date().toISOString();
   }
 
   public nowSeconds(): number {

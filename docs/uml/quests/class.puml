@@ -64,6 +64,15 @@ package "services/quests/src" {
     class JwksJwtVerifier
   }
 
+  package "util" {
+    interface Clock {
+      + nowIso(): string
+      + nowSeconds(): number
+    }
+    class SystemClock
+    note right of SystemClock: nowIso() returns new Date().toISOString() keeping the Z suffix so zod datetime({offset:false}) accepts it downstream.
+  }
+
   package "service" {
     class QuestsService {
       + getLines(): Promise<GetQuestLinesResponse>
