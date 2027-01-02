@@ -1,28 +1,44 @@
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 
-import type { ProgressRepository } from './ProgressRepository.js';
+import type { Clock } from '../util/Clock.js';
+import type {
+  DeferredEventRecord,
+  ProgressRepository,
+  ProgressWrite,
+  ProgressWriteOutcome,
+} from './ProgressRepository.js';
 import type { DailySummaryRecord, ProgressStateRecord } from './ProgressStateRecord.js';
 
 /**
  * DynamoDB-backed implementation of {@link ProgressRepository}.
  *
- * Both state and daily summaries live in the same table under
- * composite keys so a point lookup for a user is a single partition
- * read. The `STATE` sort key holds the user's rolled-up progress;
- * `DAY#<localDate>` rows hold the per-day roll-up.
+ * All writes go through `TransactWriteItems` so either the state
+ * row, the day row and the processed-event claim commit together,
+ * or none of them do. The state and day rows carry a `version`
+ * number that every write guards with a conditional expression; a
+ * parallel event sees `ConditionalCheckFailedException` and the
+ * service retries with a fresh read.
+ *
+ * Processed-event claims double as the deferred-event record: the
+ * exact events that should be published for this input event are
+ * serialised alongside the eventId, so a retry that failed to
+ * publish converges on the same payload with the same ids.
  */
 export class DynamoProgressRepository implements ProgressRepository {
   public constructor(
     private readonly client: DynamoDBDocumentClient,
-    private readonly tableName: string
+    private readonly stateTableName: string,
+    private readonly processedEventTableName: string,
+    private readonly clock: Clock
   ) {}
 
   public async getState(userId: string): Promise<ProgressStateRecord | null> {
     const result = await this.client.send(
       new GetCommand({
-        TableName: this.tableName,
+        TableName: this.stateTableName,
         Key: { pk: `USER#${userId}`, sk: 'STATE' },
+        ConsistentRead: true,
       })
     );
     const item = result.Item;
@@ -32,34 +48,15 @@ export class DynamoProgressRepository implements ProgressRepository {
     return DynamoProgressRepository.readState(item);
   }
 
-  public async putState(record: ProgressStateRecord): Promise<void> {
-    await this.client.send(
-      new PutCommand({
-        TableName: this.tableName,
-        Item: {
-          pk: `USER#${record.userId}`,
-          sk: 'STATE',
-          userId: record.userId,
-          timeZone: record.timeZone,
-          xp: record.xp,
-          level: record.level,
-          streakDays: record.streakDays,
-          freezeBalance: record.freezeBalance,
-          lastActiveLocalDate: record.lastActiveLocalDate,
-          dailyTarget: record.dailyTarget,
-        },
-      })
-    );
-  }
-
   public async getDailySummary(
     userId: string,
     localDate: string
   ): Promise<DailySummaryRecord | null> {
     const result = await this.client.send(
       new GetCommand({
-        TableName: this.tableName,
+        TableName: this.stateTableName,
         Key: { pk: `USER#${userId}`, sk: `DAY#${localDate}` },
+        ConsistentRead: true,
       })
     );
     const item = result.Item;
@@ -69,21 +66,187 @@ export class DynamoProgressRepository implements ProgressRepository {
     return DynamoProgressRepository.readSummary(item);
   }
 
-  public async putDailySummary(record: DailySummaryRecord): Promise<void> {
-    await this.client.send(
-      new PutCommand({
-        TableName: this.tableName,
-        Item: {
-          pk: `USER#${record.userId}`,
-          sk: `DAY#${record.localDate}`,
-          userId: record.userId,
-          localDate: record.localDate,
-          targetReps: record.targetReps,
-          activityCount: record.activityCount,
-          targetHit: record.targetHit,
-        },
+  public async applyWorkout(write: ProgressWrite): Promise<ProgressWriteOutcome> {
+    const stateCondition = DynamoProgressRepository.versionCondition(write.expectedStateVersion);
+    const summaryCondition = DynamoProgressRepository.versionCondition(
+      write.expectedSummaryVersion
+    );
+    const expiresAt = this.clock.nowSeconds() + write.processedTtlSeconds;
+    try {
+      await this.client.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: this.processedEventTableName,
+                Item: {
+                  pk: `EVENT#${write.eventId}`,
+                  eventId: write.eventId,
+                  deferredEvents: write.deferredEvents,
+                  expiresAt,
+                },
+                ConditionExpression: 'attribute_not_exists(pk)',
+              },
+            },
+            {
+              Put: {
+                TableName: this.stateTableName,
+                Item: DynamoProgressRepository.toStateItem(write.state),
+                ConditionExpression: stateCondition.expression,
+                ExpressionAttributeValues: stateCondition.values,
+                ...(stateCondition.names === undefined
+                  ? {}
+                  : { ExpressionAttributeNames: stateCondition.names }),
+              },
+            },
+            {
+              Put: {
+                TableName: this.stateTableName,
+                Item: DynamoProgressRepository.toSummaryItem(write.summary),
+                ConditionExpression: summaryCondition.expression,
+                ExpressionAttributeValues: summaryCondition.values,
+                ...(summaryCondition.names === undefined
+                  ? {}
+                  : { ExpressionAttributeNames: summaryCondition.names }),
+              },
+            },
+          ],
+        })
+      );
+      return { kind: 'applied' };
+    } catch (err) {
+      const reasons = DynamoProgressRepository.transactReasons(err);
+      if (reasons !== null && reasons[0] === 'ConditionalCheckFailed') {
+        const prior = await this.loadProcessedEvent(write.eventId);
+        if (prior !== null) {
+          return { kind: 'alreadyProcessed', deferredEvents: prior };
+        }
+        return { kind: 'conflict' };
+      }
+      if (reasons !== null && reasons.includes('ConditionalCheckFailed')) {
+        return { kind: 'conflict' };
+      }
+      throw err;
+    }
+  }
+
+  public async putState(
+    current: ProgressStateRecord,
+    next: ProgressStateRecord
+  ): Promise<ProgressWriteOutcome> {
+    const condition = DynamoProgressRepository.versionCondition(current.version);
+    try {
+      await this.client.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: this.stateTableName,
+                Item: DynamoProgressRepository.toStateItem(next),
+                ConditionExpression: condition.expression,
+                ExpressionAttributeValues: condition.values,
+                ...(condition.names === undefined
+                  ? {}
+                  : { ExpressionAttributeNames: condition.names }),
+              },
+            },
+          ],
+        })
+      );
+      return { kind: 'applied' };
+    } catch (err) {
+      const reasons = DynamoProgressRepository.transactReasons(err);
+      if (reasons !== null && reasons.includes('ConditionalCheckFailed')) {
+        return { kind: 'conflict' };
+      }
+      throw err;
+    }
+  }
+
+  private async loadProcessedEvent(
+    eventId: string
+  ): Promise<readonly DeferredEventRecord[] | null> {
+    const result = await this.client.send(
+      new GetCommand({
+        TableName: this.processedEventTableName,
+        Key: { pk: `EVENT#${eventId}` },
+        ConsistentRead: true,
       })
     );
+    if (result.Item === undefined) {
+      return null;
+    }
+    const events = result.Item['deferredEvents'];
+    if (!Array.isArray(events)) {
+      return [];
+    }
+    return events as DeferredEventRecord[];
+  }
+
+  private static versionCondition(expected: number | null): {
+    readonly expression: string;
+    readonly values: Record<string, unknown>;
+    readonly names?: Record<string, string>;
+  } {
+    if (expected === null) {
+      return { expression: 'attribute_not_exists(pk)', values: {} };
+    }
+    if (expected === 0) {
+      return {
+        expression: 'attribute_not_exists(#v) OR #v = :v',
+        values: { ':v': 0 },
+        names: { '#v': 'version' },
+      };
+    }
+    return {
+      expression: '#v = :v',
+      values: { ':v': expected },
+      names: { '#v': 'version' },
+    };
+  }
+
+  private static transactReasons(err: unknown): string[] | null {
+    if (err === null || typeof err !== 'object') {
+      return null;
+    }
+    const name = (err as { name?: unknown }).name;
+    if (name !== 'TransactionCanceledException') {
+      return null;
+    }
+    const reasons = (err as { CancellationReasons?: unknown }).CancellationReasons;
+    if (!Array.isArray(reasons)) {
+      return null;
+    }
+    return reasons.map((r) => String((r as { Code?: unknown }).Code ?? ''));
+  }
+
+  private static toStateItem(record: ProgressStateRecord): Record<string, unknown> {
+    return {
+      pk: `USER#${record.userId}`,
+      sk: 'STATE',
+      userId: record.userId,
+      timeZone: record.timeZone,
+      xp: record.xp,
+      level: record.level,
+      streakDays: record.streakDays,
+      freezeBalance: record.freezeBalance,
+      lastActiveLocalDate: record.lastActiveLocalDate,
+      dailyTarget: record.dailyTarget,
+      version: record.version,
+    };
+  }
+
+  private static toSummaryItem(record: DailySummaryRecord): Record<string, unknown> {
+    return {
+      pk: `USER#${record.userId}`,
+      sk: `DAY#${record.localDate}`,
+      userId: record.userId,
+      localDate: record.localDate,
+      targetReps: record.targetReps,
+      activityCount: record.activityCount,
+      targetHit: record.targetHit,
+      version: record.version,
+    };
   }
 
   private static readState(item: Record<string, unknown>): ProgressStateRecord {
@@ -102,6 +265,7 @@ export class DynamoProgressRepository implements ProgressRepository {
         item['dailyTarget'] === null || item['dailyTarget'] === undefined
           ? null
           : (item['dailyTarget'] as ProgressStateRecord['dailyTarget']),
+      version: item['version'] === undefined ? 0 : Number(item['version']),
     };
   }
 
@@ -112,6 +276,7 @@ export class DynamoProgressRepository implements ProgressRepository {
       targetReps: Number(item['targetReps']),
       activityCount: Number(item['activityCount']),
       targetHit: Boolean(item['targetHit']),
+      version: item['version'] === undefined ? 0 : Number(item['version']),
     };
   }
 }

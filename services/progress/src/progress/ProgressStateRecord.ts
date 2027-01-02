@@ -30,6 +30,14 @@ export interface ProgressStateRecord {
   readonly freezeBalance: number;
   readonly lastActiveLocalDate: string | null;
   readonly dailyTarget: DailyTargetRecord | null;
+  /**
+   * Optimistic-concurrency version. A fresh row starts at `0`; every
+   * successful write bumps by `1`. Pre-existing rows that have never
+   * been versioned read back as `0`, so a row that has never been
+   * versioned round-trips the same way as a fresh one and no
+   * migration is required.
+   */
+  readonly version: number;
 }
 
 /**
@@ -56,4 +64,10 @@ export interface DailySummaryRecord {
   readonly targetReps: number;
   readonly activityCount: number;
   readonly targetHit: boolean;
+  /**
+   * Optimistic-concurrency version. Shares the semantics of
+   * {@link ProgressStateRecord.version}: starts at `0`, bumps on
+   * every write, missing on legacy rows reads back as `0`.
+   */
+  readonly version: number;
 }

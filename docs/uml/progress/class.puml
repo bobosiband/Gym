@@ -25,10 +25,13 @@ package "services/progress/src" {
       + handleWorkoutLogged(event): Promise<void>
     }
     class ProgressServiceError
-    interface ProgressRepository
-    interface ProcessedEventRepository
-    class DynamoProgressRepository
-    class DynamoProcessedEventRepository
+    interface ProgressRepository {
+      + getState(userId): Promise<ProgressStateRecord | null>
+      + getDailySummary(userId, date): Promise<DailySummaryRecord | null>
+      + applyWorkout(write): Promise<ProgressWriteOutcome>
+      + putState(current, next): Promise<ProgressWriteOutcome>
+    }
+    class DynamoProgressRepository <<TransactWrite>>
     class XpRules <<utility>>
     class StreakRules <<utility>>
     class FreezeRules <<utility>>
@@ -98,7 +101,6 @@ GetInternalTodayHandler --> ProgressService
 WorkoutLoggedConsumer --> ProgressService
 
 ProgressService --> ProgressRepository
-ProgressService --> ProcessedEventRepository
 ProgressService --> EventPublisher
 ProgressService --> ExerciseRegistry
 ProgressService --> XpRules
@@ -114,7 +116,6 @@ DefaultExerciseRegistryFactory --> ExerciseRegistry
 DefaultExerciseRegistryFactory --> PushupExercise
 
 DynamoProgressRepository ..|> ProgressRepository
-DynamoProcessedEventRepository ..|> ProcessedEventRepository
 EventBridgeEventPublisher ..|> EventPublisher
 JwksJwtVerifier ..|> JwtVerifier
 SystemClock ..|> Clock

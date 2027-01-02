@@ -8,6 +8,7 @@ export type ProgressServiceErrorCode =
   | 'INVALID_TIME_ZONE'
   | 'DAILY_TARGET_ACTIVE'
   | 'NOT_FOUND'
+  | 'CONFLICT'
   | 'EVENT_PUBLISH_FAILED';
 
 export class ProgressServiceError extends Error {

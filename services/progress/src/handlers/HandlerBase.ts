@@ -71,6 +71,7 @@ export class HandlerBase {
       case 'INVALID_TIME_ZONE':
         return ApiErrors.badRequest(err.message);
       case 'DAILY_TARGET_ACTIVE':
+      case 'CONFLICT':
         return ApiErrors.conflict(err.message);
       case 'NOT_FOUND':
         return ApiErrors.notFound(err.message);
