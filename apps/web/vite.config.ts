@@ -43,6 +43,7 @@ const DEFAULT_PUBLIC_URLS = {
   progress: 'https://cne6xzs2nk.execute-api.ap-southeast-2.amazonaws.com',
   reminders: 'https://gozpk47qg3.execute-api.ap-southeast-2.amazonaws.com',
   achievements: 'https://gym-achievements.bobosibanda35.workers.dev',
+  quests: 'https://yacv0mhiv4.execute-api.ap-southeast-2.amazonaws.com',
 } as const;
 
 function fallback(name: string, value: string): Record<string, string> {
@@ -59,6 +60,7 @@ export default defineConfig({
     ...fallback('VITE_PROGRESS_API_URL', DEFAULT_PUBLIC_URLS.progress),
     ...fallback('VITE_REMINDERS_API_URL', DEFAULT_PUBLIC_URLS.reminders),
     ...fallback('VITE_ACHIEVEMENTS_API_URL', DEFAULT_PUBLIC_URLS.achievements),
+    ...fallback('VITE_QUESTS_API_URL', DEFAULT_PUBLIC_URLS.quests),
   },
   server: {
     port: 5173,

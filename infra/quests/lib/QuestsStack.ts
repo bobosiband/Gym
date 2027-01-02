@@ -182,6 +182,11 @@ export class QuestsStack extends Stack {
       parameterName: `${QuestsStack.SSM_PARAM_PREFIX}public/api-url`,
       stringValue: api.apiEndpoint,
     });
+
+    new StringParameter(this, 'AppOriginsParam', {
+      parameterName: `${QuestsStack.SSM_PARAM_PREFIX}app/origins`,
+      stringValue: this.resolveAppOrigins(),
+    });
   }
 
   private buildTable(): Table {
