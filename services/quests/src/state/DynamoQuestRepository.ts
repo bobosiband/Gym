@@ -107,7 +107,9 @@ export class DynamoQuestRepository implements QuestRepository {
           TableName: this.tableName,
           Item: DynamoQuestRepository.toHeaderItem(write.header),
           ConditionExpression: headerCondition.expression,
-          ExpressionAttributeValues: headerCondition.values,
+          ...(Object.keys(headerCondition.values).length === 0
+            ? {}
+            : { ExpressionAttributeValues: headerCondition.values }),
           ...(headerCondition.names === undefined
             ? {}
             : { ExpressionAttributeNames: headerCondition.names }),
@@ -118,7 +120,9 @@ export class DynamoQuestRepository implements QuestRepository {
           TableName: this.tableName,
           Item: DynamoQuestRepository.toLineItem(write.line),
           ConditionExpression: lineCondition.expression,
-          ExpressionAttributeValues: lineCondition.values,
+          ...(Object.keys(lineCondition.values).length === 0
+            ? {}
+            : { ExpressionAttributeValues: lineCondition.values }),
           ...(lineCondition.names === undefined
             ? {}
             : { ExpressionAttributeNames: lineCondition.names }),
@@ -166,7 +170,9 @@ export class DynamoQuestRepository implements QuestRepository {
           TableName: this.tableName,
           Item: DynamoQuestRepository.toHeaderItem(headerWrite.next),
           ConditionExpression: headerCondition.expression,
-          ExpressionAttributeValues: headerCondition.values,
+          ...(Object.keys(headerCondition.values).length === 0
+            ? {}
+            : { ExpressionAttributeValues: headerCondition.values }),
           ...(headerCondition.names === undefined
             ? {}
             : { ExpressionAttributeNames: headerCondition.names }),
@@ -180,7 +186,9 @@ export class DynamoQuestRepository implements QuestRepository {
           TableName: this.tableName,
           Item: DynamoQuestRepository.toLineItem(lineWrite.next),
           ConditionExpression: lineCondition.expression,
-          ExpressionAttributeValues: lineCondition.values,
+          ...(Object.keys(lineCondition.values).length === 0
+            ? {}
+            : { ExpressionAttributeValues: lineCondition.values }),
           ...(lineCondition.names === undefined
             ? {}
             : { ExpressionAttributeNames: lineCondition.names }),

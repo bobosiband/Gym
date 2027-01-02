@@ -45,7 +45,9 @@ package "services/quests/src" {
       + applyWorkout(write): Promise<QuestWriteOutcome>
       + putHeaderAndLine(header, line): Promise<QuestWriteOutcome>
     }
-    class DynamoQuestRepository
+    class DynamoQuestRepository {
+      note right: Put items omit ExpressionAttributeValues when the version condition has no placeholders (attribute_not_exists path).
+    }
     class QuestLineStateRecord <<record>>
     class QuestUserHeaderRecord <<record>>
     class DayProgressRecord <<record>>
