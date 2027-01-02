@@ -78,6 +78,7 @@ package "services/quests/src" {
     class GetLinesHandler
     class GetMeHandler
     class PutPositionHandler
+    class GetReportCardsHandler
     class WorkoutLoggedConsumer
   }
 
@@ -115,6 +116,7 @@ QuestsService ..> DayRule
 GetLinesHandler --> QuestsService
 GetMeHandler --> QuestsService
 PutPositionHandler --> QuestsService
+GetReportCardsHandler --> QuestsService
 WorkoutLoggedConsumer --> QuestsService
 
 QuestsRuntimeFactory --> QuestsService

@@ -170,3 +170,29 @@ export type PutPositionRequest = z.infer<typeof putPositionRequestSchema>;
  */
 export const putPositionResponseSchema = getQuestMeResponseSchema;
 export type PutPositionResponse = z.infer<typeof putPositionResponseSchema>;
+
+/**
+ * Immutable record of a stage a user has finished.
+ *
+ * Written once when `quest.stage_completed.v1` fires and read back
+ * via `GET /quests/me/report-cards`. The card captures the stage
+ * title, graduation flag, grades finished and the ISO timestamp so
+ * a renamed or retuned catalogue does not change what the user has
+ * already earned.
+ */
+export const reportCardSchema = z
+  .object({
+    questLineId: z.string().min(1).max(64),
+    stageId: z.string().min(1).max(64),
+    stageTitle: z.string().min(1).max(128),
+    graduation: z.boolean(),
+    gradesCompleted: z.array(z.string().min(1).max(64)),
+    completedAt: z.string().datetime({ offset: false }),
+  })
+  .strict();
+export type ReportCard = z.infer<typeof reportCardSchema>;
+
+export const listReportCardsResponseSchema = z
+  .object({ reportCards: z.array(reportCardSchema) })
+  .strict();
+export type ListReportCardsResponse = z.infer<typeof listReportCardsResponseSchema>;

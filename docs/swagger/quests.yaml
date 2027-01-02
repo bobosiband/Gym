@@ -196,3 +196,38 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /quests/me/report-cards:
+    get:
+      summary: List the signed-in user's immutable stage report cards
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [reportCards]
+                properties:
+                  reportCards:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        [questLineId, stageId, stageTitle, graduation, gradesCompleted, completedAt]
+                      properties:
+                        questLineId: { type: string }
+                        stageId: { type: string }
+                        stageTitle: { type: string }
+                        graduation: { type: boolean }
+                        gradesCompleted:
+                          type: array
+                          items: { type: string }
+                        completedAt: { type: string, format: date-time }
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

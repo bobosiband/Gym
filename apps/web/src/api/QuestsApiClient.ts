@@ -47,4 +47,13 @@ export class QuestsApiClient {
       bearerToken: accessToken,
     });
   }
+
+  /** `GET /quests/me/report-cards`. Lists the user's immutable stage certificates. */
+  public async listReportCards(accessToken: string): Promise<QuestsApi.ListReportCardsResponse> {
+    return this.http.request<QuestsApi.ListReportCardsResponse>({
+      method: 'GET',
+      url: `${this.baseUrl}/quests/me/report-cards`,
+      bearerToken: accessToken,
+    });
+  }
 }

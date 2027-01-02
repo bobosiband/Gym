@@ -26,6 +26,7 @@ import type {
   DayProgressRecord,
   QuestLineStateRecord,
   QuestUserHeaderRecord,
+  ReportCardRecord,
 } from '../state/QuestStateRecord.js';
 import type { Clock } from '../util/Clock.js';
 import type { IdGenerator } from '../util/IdGenerator.js';
@@ -95,6 +96,20 @@ export class QuestsService {
     // Roll missed weeks forward before we report.
     const rolled = await this.rollMissedWeeksIfNeeded(header, line);
     return this.toApi(rolled.header, rolled.line);
+  }
+
+  public async listReportCards(userId: string): Promise<QuestsApi.ListReportCardsResponse> {
+    const records = await this.deps.repo.listReportCards(userId);
+    return {
+      reportCards: records.map((r) => ({
+        questLineId: r.questLineId,
+        stageId: r.stageId,
+        stageTitle: r.stageTitle,
+        graduation: r.graduation,
+        gradesCompleted: [...r.gradesCompleted],
+        completedAt: r.completedAt,
+      })),
+    };
   }
 
   public async setPosition(
@@ -266,6 +281,7 @@ export class QuestsService {
         daysPerWeek > 0 && finishedCountBefore < daysPerWeek && finishedCountAfter >= daysPerWeek;
 
       const deferred: DeferredEventRecord[] = [];
+      const reportCardsToWrite: ReportCardRecord[] = [];
       let nextLineRecord: QuestLineStateRecord = {
         ...rolled,
         daysThisWeek: daysNext,
@@ -352,6 +368,15 @@ export class QuestsService {
                 ...nextLineRecord,
                 stagesCompleted: [...nextLineRecord.stagesCompleted, stageKey],
               };
+              reportCardsToWrite.push({
+                userId: event.userId,
+                questLineId: line.questLineId,
+                stageId: line.stageId,
+                stageTitle: stage.title,
+                graduation: stage.graduation,
+                gradesCompleted: stage.grades.map((g) => g.id),
+                completedAt: this.deps.clock.nowIso(),
+              });
             }
             if (stage.nextStageIds.length === 1) {
               const nextStageId = stage.nextStageIds[0]!;
@@ -402,6 +427,7 @@ export class QuestsService {
         deferredEvents: deferred,
         eventId: event.eventId,
         processedTtlSeconds: PROCESSED_EVENT_TTL_SECONDS,
+        reportCards: reportCardsToWrite,
       });
       if (outcome.kind === 'applied') {
         await this.publishDeferred(deferred);

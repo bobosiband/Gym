@@ -51,6 +51,23 @@ export interface QuestLineStateRecord {
 }
 
 /**
+ * One immutable report card for a stage the user has finished.
+ *
+ * Written exactly once at the moment the stage flipped to done; a
+ * replayed event leaves the stored card unchanged because the key
+ * is the `(userId, questLineId, stageId)` triple.
+ */
+export interface ReportCardRecord {
+  readonly userId: string;
+  readonly questLineId: string;
+  readonly stageId: string;
+  readonly stageTitle: string;
+  readonly graduation: boolean;
+  readonly gradesCompleted: readonly string[];
+  readonly completedAt: string;
+}
+
+/**
  * User header, one row per user, tracking which quest line is
  * active and the last known IANA zone from the progress service.
  */

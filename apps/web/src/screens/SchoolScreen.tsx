@@ -19,6 +19,7 @@ export function SchoolScreen(): JSX.Element {
   const { questsApi, authorized } = useAppDependencies();
   const [lines, setLines] = useState<readonly QuestsApi.QuestLine[]>([]);
   const [me, setMe] = useState<QuestsApi.QuestMe | null>(null);
+  const [reportCards, setReportCards] = useState<readonly QuestsApi.ReportCard[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<null | {
@@ -32,12 +33,14 @@ export function SchoolScreen(): JSX.Element {
   const refresh = useCallback(async () => {
     if (questsApi === null) return;
     try {
-      const [linesResponse, meResponse] = await Promise.all([
+      const [linesResponse, meResponse, cardsResponse] = await Promise.all([
         questsApi.getLines(),
         authorized.run((accessToken) => questsApi.getMe(accessToken)),
+        authorized.run((accessToken) => questsApi.listReportCards(accessToken)),
       ]);
       setLines(linesResponse.lines);
       setMe(meResponse.me);
+      setReportCards(cardsResponse.reportCards);
     } catch {
       setLoadError('Could not load your quest line. Try again.');
     }
@@ -119,6 +122,23 @@ export function SchoolScreen(): JSX.Element {
         <p className="school-celebration" role="status">
           Cap and gown earned. You have finished the school line.
         </p>
+      ) : null}
+      {reportCards.length > 0 ? (
+        <section className="school-report-cards" aria-labelledby="report-cards-title">
+          <h2 id="report-cards-title">Report cards</h2>
+          <ul>
+            {reportCards.map((card) => (
+              <li key={`${card.questLineId}:${card.stageId}`}>
+                <strong>{card.stageTitle}</strong>
+                <span>
+                  {' '}
+                  finished on {card.completedAt.slice(0, 10)}
+                  {card.graduation ? ' (graduation)' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       {lines.map((line) => (
         <section key={line.id} className="school-line">

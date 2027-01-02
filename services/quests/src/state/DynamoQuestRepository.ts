@@ -10,7 +10,11 @@ import type {
   QuestWrite,
   QuestWriteOutcome,
 } from './QuestRepository.js';
-import type { QuestLineStateRecord, QuestUserHeaderRecord } from './QuestStateRecord.js';
+import type {
+  QuestLineStateRecord,
+  QuestUserHeaderRecord,
+  ReportCardRecord,
+} from './QuestStateRecord.js';
 
 /**
  * DynamoDB-backed quest repository. Single table, pk = `USER#<userId>`.
@@ -68,52 +72,72 @@ export class DynamoQuestRepository implements QuestRepository {
     return (result.Items ?? []).map((item) => DynamoQuestRepository.readLine(item));
   }
 
+  public async listReportCards(userId: string): Promise<readonly ReportCardRecord[]> {
+    const result = await this.client.send(
+      new QueryCommand({
+        TableName: this.tableName,
+        KeyConditionExpression: 'pk = :pk AND begins_with(sk, :sk)',
+        ExpressionAttributeValues: { ':pk': `USER#${userId}`, ':sk': 'REPORTCARD#' },
+        ConsistentRead: true,
+      })
+    );
+    return (result.Items ?? []).map((item) => DynamoQuestRepository.readReportCard(item));
+  }
+
   public async applyWorkout(write: QuestWrite): Promise<QuestWriteOutcome> {
     const headerCondition = DynamoQuestRepository.versionCondition(write.expectedHeaderVersion);
     const lineCondition = DynamoQuestRepository.versionCondition(write.expectedLineVersion);
     const expiresAt = this.clock.nowSeconds() + write.processedTtlSeconds;
+    const items: Array<Record<string, unknown>> = [
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            pk: `USER#${write.header.userId}`,
+            sk: `EVENT#${write.eventId}`,
+            eventId: write.eventId,
+            deferredEvents: write.deferredEvents,
+            expiresAt,
+          },
+          ConditionExpression: 'attribute_not_exists(pk)',
+        },
+      },
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: DynamoQuestRepository.toHeaderItem(write.header),
+          ConditionExpression: headerCondition.expression,
+          ExpressionAttributeValues: headerCondition.values,
+          ...(headerCondition.names === undefined
+            ? {}
+            : { ExpressionAttributeNames: headerCondition.names }),
+        },
+      },
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: DynamoQuestRepository.toLineItem(write.line),
+          ConditionExpression: lineCondition.expression,
+          ExpressionAttributeValues: lineCondition.values,
+          ...(lineCondition.names === undefined
+            ? {}
+            : { ExpressionAttributeNames: lineCondition.names }),
+        },
+      },
+    ];
+    for (const card of write.reportCards ?? []) {
+      items.push({
+        Put: {
+          TableName: this.tableName,
+          Item: DynamoQuestRepository.toReportCardItem(card),
+          // Written exactly once; a replay leaves the stored card
+          // unchanged.
+          ConditionExpression: 'attribute_not_exists(pk)',
+        },
+      });
+    }
     try {
-      await this.client.send(
-        new TransactWriteCommand({
-          TransactItems: [
-            {
-              Put: {
-                TableName: this.tableName,
-                Item: {
-                  pk: `USER#${write.header.userId}`,
-                  sk: `EVENT#${write.eventId}`,
-                  eventId: write.eventId,
-                  deferredEvents: write.deferredEvents,
-                  expiresAt,
-                },
-                ConditionExpression: 'attribute_not_exists(pk)',
-              },
-            },
-            {
-              Put: {
-                TableName: this.tableName,
-                Item: DynamoQuestRepository.toHeaderItem(write.header),
-                ConditionExpression: headerCondition.expression,
-                ExpressionAttributeValues: headerCondition.values,
-                ...(headerCondition.names === undefined
-                  ? {}
-                  : { ExpressionAttributeNames: headerCondition.names }),
-              },
-            },
-            {
-              Put: {
-                TableName: this.tableName,
-                Item: DynamoQuestRepository.toLineItem(write.line),
-                ConditionExpression: lineCondition.expression,
-                ExpressionAttributeValues: lineCondition.values,
-                ...(lineCondition.names === undefined
-                  ? {}
-                  : { ExpressionAttributeNames: lineCondition.names }),
-              },
-            },
-          ],
-        })
-      );
+      await this.client.send(new TransactWriteCommand({ TransactItems: items }));
       return { kind: 'applied' };
     } catch (err) {
       const reasons = DynamoQuestRepository.transactReasons(err);
@@ -266,6 +290,34 @@ export class DynamoQuestRepository implements QuestRepository {
       createdAt: String(item['createdAt'] ?? new Date(0).toISOString()),
       updatedAt: String(item['updatedAt'] ?? new Date(0).toISOString()),
       version: item['version'] === undefined ? 0 : Number(item['version']),
+    };
+  }
+
+  private static toReportCardItem(record: ReportCardRecord): Record<string, unknown> {
+    return {
+      pk: `USER#${record.userId}`,
+      sk: `REPORTCARD#${record.questLineId}#${record.stageId}`,
+      userId: record.userId,
+      questLineId: record.questLineId,
+      stageId: record.stageId,
+      stageTitle: record.stageTitle,
+      graduation: record.graduation,
+      gradesCompleted: record.gradesCompleted,
+      completedAt: record.completedAt,
+    };
+  }
+
+  private static readReportCard(item: Record<string, unknown>): ReportCardRecord {
+    return {
+      userId: String(item['userId']),
+      questLineId: String(item['questLineId']),
+      stageId: String(item['stageId']),
+      stageTitle: String(item['stageTitle']),
+      graduation: Boolean(item['graduation']),
+      gradesCompleted: Array.isArray(item['gradesCompleted'])
+        ? (item['gradesCompleted'] as string[])
+        : [],
+      completedAt: String(item['completedAt']),
     };
   }
 

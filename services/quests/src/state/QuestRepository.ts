@@ -1,4 +1,8 @@
-import type { QuestLineStateRecord, QuestUserHeaderRecord } from './QuestStateRecord.js';
+import type {
+  QuestLineStateRecord,
+  QuestUserHeaderRecord,
+  ReportCardRecord,
+} from './QuestStateRecord.js';
 
 /**
  * Deferred event stored with the processed-event claim. Same
@@ -24,6 +28,12 @@ export interface QuestWrite {
   readonly deferredEvents: readonly DeferredEventRecord[];
   readonly eventId: string;
   readonly processedTtlSeconds: number;
+  /**
+   * Zero or more report cards to write alongside this workout.
+   * Each card is stored with a `attribute_not_exists` guard on its
+   * composite key so a replayed event never overwrites a card.
+   */
+  readonly reportCards?: readonly ReportCardRecord[];
 }
 
 export type QuestWriteOutcome =
@@ -52,6 +62,7 @@ export interface QuestRepository {
   getHeader(userId: string): Promise<QuestUserHeaderRecord | null>;
   getLine(userId: string, questLineId: string): Promise<QuestLineStateRecord | null>;
   listLines(userId: string): Promise<readonly QuestLineStateRecord[]>;
+  listReportCards(userId: string): Promise<readonly ReportCardRecord[]>;
   applyWorkout(write: QuestWrite): Promise<QuestWriteOutcome>;
   /**
    * Unconditional dual write for owner-initiated paths

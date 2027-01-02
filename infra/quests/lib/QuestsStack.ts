@@ -82,6 +82,12 @@ export class QuestsStack extends Stack {
       commonEnv,
       serviceRoot
     );
+    const getReportCards = this.buildLambda(
+      'GetReportCardsLambda',
+      'getReportCardsLambda',
+      commonEnv,
+      serviceRoot
+    );
     const workoutConsumer = this.buildLambda(
       'WorkoutLoggedConsumerLambda',
       'workoutLoggedConsumerLambda',
@@ -89,12 +95,24 @@ export class QuestsStack extends Stack {
       serviceRoot
     );
 
-    const dynamoFns: readonly IFunction[] = [getLines, getMe, putPosition, workoutConsumer];
+    const dynamoFns: readonly IFunction[] = [
+      getLines,
+      getMe,
+      putPosition,
+      getReportCards,
+      workoutConsumer,
+    ];
     for (const fn of dynamoFns) {
       table.grantReadWriteData(fn);
     }
 
-    const ssmReaders: readonly IFunction[] = [getLines, getMe, putPosition, workoutConsumer];
+    const ssmReaders: readonly IFunction[] = [
+      getLines,
+      getMe,
+      putPosition,
+      getReportCards,
+      workoutConsumer,
+    ];
     for (const fn of ssmReaders) {
       this.grantSsmReadAccess(fn, 'gym/quests/*');
       this.grantSsmReadAccess(fn, 'gym/auth/public/*');
@@ -147,6 +165,11 @@ export class QuestsStack extends Stack {
       path: '/quests/me/position',
       methods: [HttpMethod.PUT, HttpMethod.OPTIONS],
       integration: integration(putPosition, 'PutPosition'),
+    });
+    api.addRoutes({
+      path: '/quests/me/report-cards',
+      methods: [HttpMethod.GET, HttpMethod.OPTIONS],
+      integration: integration(getReportCards, 'GetReportCards'),
     });
 
     this.applyStageThrottling(api.defaultStage as HttpStage);
